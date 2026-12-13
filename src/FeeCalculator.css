@@ -180,3 +180,110 @@
   padding: 5px 11px;
   font-size: 12px;
 }
+
+/* ---------- fee summary cards: value must always stay inside its box ---------- */
+.stats.fc-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.stats.fc-stats .stat {
+  min-width: 0;
+  overflow: hidden;
+  padding: 12px 14px 13px;
+  gap: 6px;
+  container-type: inline-size;
+}
+.stats.fc-stats .stat-v {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-size: clamp(15px, 4.6vw, 22px); /* fallback */
+  font-size: clamp(15px, 14cqw, 24px); /* scales with the card, so it can never overflow */
+}
+.stats.fc-stats .fc-net {
+  background: linear-gradient(135deg, var(--glow), transparent 70%), var(--card);
+  border-color: var(--accent);
+}
+
+@media (max-width: 560px) {
+  /* phone: Net payable gets a full-width hero card, Gross + Waiver sit side by side below it */
+  .stats.fc-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stats.fc-stats .fc-net {
+    grid-column: 1 / -1;
+    order: -1;
+    padding: 14px 16px 15px;
+  }
+  .stats.fc-stats .fc-net .stat-v {
+    font-size: clamp(22px, 11cqw, 32px);
+  }
+  .stats.fc-stats .stat-l {
+    font-size: 11px;
+  }
+}
+
+/* ---------- compact "Add courses" button ---------- */
+button.fc-add {
+  width: 100%;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 10px 14px;
+  text-align: left;
+  color: var(--text);
+  background: var(--card);
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+button.fc-add:hover,
+button.fc-add:focus-visible {
+  border-color: var(--accent);
+  background: var(--glow);
+  outline: none;
+}
+button.fc-add .fc-add-ico {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 10px;
+}
+.fc-add-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.fc-add-text b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.fc-add-text small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------- compact empty state (running courses) ---------- */
+.fc-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.fc-empty b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}

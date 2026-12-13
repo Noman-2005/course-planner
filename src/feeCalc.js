@@ -5,7 +5,7 @@ const n = (v) => {
   const x = Number(v);
   return Number.isFinite(x) && x > 0 ? x : 0;
 };
-const round = (x) => Math.round(x * 100) / 100;
+const round = (x) => Math.round(x);
 
 export const getProgram = (id) => PROGRAMS.find((p) => p.id === id) || PROGRAMS[0];
 export const getWaiver = (id) => WAIVERS.find((w) => w.id === id) || WAIVERS[0];
@@ -27,7 +27,7 @@ export function calcFee(input) {
   const retakeCr = n(input.retakeCr);
   const repeatCr = n(input.repeatCr);
   const projectCr = n(input.projectCr);
-  const extraFee = n(input.extraFee);
+    const extraFee = Math.round(n(input.extraFee));
   const rate = prog.perCredit;
 
   const totalCr = normalCr + retakeCr + repeatCr + projectCr;
@@ -37,10 +37,10 @@ export function calcFee(input) {
   let waivedCr = normalCr;
   if (wv.capByResult && n(input.resultCr) > 0) waivedCr = Math.min(normalCr, n(input.resultCr));
 
-  const normalTuition = normalCr * rate;
-  const retakeTuition = retakeCr * rate * (1 - RULES.retakeDiscount);
-  const repeatTuition = repeatCr * rate;
-  const projectTuition = projectCr * rate;
+    const normalTuition = Math.round(normalCr * rate);
+  const retakeTuition = Math.round(retakeCr * rate * (1 - RULES.retakeDiscount));
+  const repeatTuition = Math.round(repeatCr * rate);
+  const projectTuition = Math.round(projectCr * rate);
   const grossTuition = normalTuition + retakeTuition + repeatTuition + projectTuition;
 
   // waiver rules: minimum registered credits, otherwise the scholarship is lost
@@ -79,13 +79,16 @@ export function calcFee(input) {
  * Returns rows with the amount of each step and the cumulative amount due by its deadline.
  */
 export function buildInstallments(net, batch, dates) {
-  const upfront = batch === "252" ? Math.min(RULES.upfront252, net) : 0;
-  const rest = Math.max(0, net - upfront);
+  const total = Math.round(net);
+  const upfront = batch === "252" ? Math.min(RULES.upfront252, total) : 0;
+  const rest = Math.max(0, total - upfront);
   const rows = [];
-  if (upfront > 0) rows.push({ key: "reg", label: "At registration", amount: round(upfront), due: null, cumulative: round(upfront) });
+  if (upfront > 0) rows.push({ key: "reg", label: "At registration", amount: upfront, due: null, cumulative: upfront });
   let cum = upfront;
+  const lastIdx = RULES.split.length - 1;
   RULES.split.forEach((p, i) => {
-    const amount = round((rest * p) / 100);
+    // the last installment takes the remainder, so the parts always add up to the net amount
+    const amount = i === lastIdx ? rest - (cum - upfront) : Math.round((rest * p) / 100);
     cum += amount;
     rows.push({
       key: "i" + (i + 1),
@@ -151,7 +154,7 @@ export function dropStatus(term, today) {
 
 // Plain text summary for copy / share.
 export function summaryText(res, rows, termLabel) {
-  const f = (x) => "Tk " + Math.round(x).toLocaleString("en-IN");
+    const f = (x) => "৳" + Math.round(x).toLocaleString("en-IN");
   const lines = [
     `UIU fee estimate (${termLabel})`,
     `${res.prog.name}, ${res.totalCr} credits`,

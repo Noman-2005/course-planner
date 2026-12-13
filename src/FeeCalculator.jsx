@@ -32,7 +32,7 @@ const DEFAULTS = {
   paid: ["", "", ""],
 };
 
-const tk = (x) => "Tk " + Math.round(Number(x) || 0).toLocaleString("en-IN");
+const tk = (x) => "৳" + Math.round(Number(x) || 0).toLocaleString("en-IN");
 
 // dropdown options for the themed select
 const PROGRAM_OPTIONS = PROGRAMS.map((p) => ({ value: p.id, label: p.name }));
@@ -237,22 +237,22 @@ export default function FeeCalculator({ toast, onClose }) {
         <div className="m-body">
           {/* ---------- summary ---------- */}
           {hasCourses && (
-          <section className="stats" aria-label="Fee summary">
-            <div className="stat card">
-              <span className="stat-l">Gross</span>
-              <span className="stat-v">{tk(res.gross)}</span>
-            </div>
-            <div className="stat card good">
-              <span className="stat-l">Waiver</span>
-              <span className="stat-v">{tk(res.waiverAmount + res.trimFeeWaiver)}</span>
-            </div>
-            <div className="stat card">
-              <span className="stat-l">Net payable</span>
-              <span className="stat-v" style={{ color: "var(--accent)" }}>
-                {tk(res.net)}
-              </span>
-            </div>
-          </section>
+            <section className="stats fc-stats" aria-label="Fee summary">
+              <div className="stat card">
+                <span className="stat-l">Gross</span>
+                <span className="stat-v">{tk(res.gross)}</span>
+              </div>
+              <div className="stat card good">
+                <span className="stat-l">Waiver</span>
+                <span className="stat-v">{tk(res.waiverAmount + res.trimFeeWaiver)}</span>
+              </div>
+              <div className="stat card fc-net">
+                <span className="stat-l">Net payable</span>
+                <span className="stat-v" style={{ color: "var(--accent)" }}>
+                  {tk(res.net)}
+                </span>
+              </div>
+            </section>
           )}
 
           {/* ---------- inputs ---------- */}
@@ -277,11 +277,9 @@ export default function FeeCalculator({ toast, onClose }) {
                 Batch 252 &amp; onwards
               </button>
             </div>
-            {s.batch === "252" ? (
-              <small className="fc-hint">Tk 20,000 at registration, then 40% / 30% / 30% of the rest.</small>
-            ) : (
-              <small className="fc-hint">40% / 30% / 30% of the full amount. Confirm the first-installment rule with UIU.</small>
-            )}
+            <small className="fc-hint">
+              {s.batch === "252" ? "৳20,000 at registration, then 40 / 30 / 30 of the rest." : "40 / 30 / 30 of the full amount."}
+            </small>
           </div>
 
           <h4>Courses</h4>
@@ -294,32 +292,22 @@ export default function FeeCalculator({ toast, onClose }) {
             </button>
           </div>
 
-          {s.mode === "running" ? (
-            <div className="notice fc-soft">
-              Uses the courses you marked as Running in the Graduation Tracker. Open the Graduation Tracker first and mark every
-              course you are taking this trimester, or switch to Choose manually.
-            </div>
-          ) : (
-            <div className="notice fc-soft">Pick any courses from your degree list. Courses you already have a grade for are marked as Retake, change it if that is wrong.</div>
-          )}
-
           {!hasCourses && s.mode === "running" && (
-            <div className="empty">
-              <b>No running courses found</b>
-              <span className="fc-hint">Mark your current courses as Running in the Graduation Tracker and open this calculator again, or choose the courses manually.</span>
-              <button className="btn primary sm" onClick={() => set({ mode: "manual" })}>
-                <Icon name="plus" size={13} /> Choose manually
-              </button>
+            <div className="fc-empty">
+              <b>No running courses</b>
+              <span>Mark courses as Running in the Graduation Tracker.</span>
             </div>
           )}
 
           {!hasCourses && s.mode === "manual" && (
-            <button className="fc-add" onClick={() => setPickerOpen(true)}>
+            <button type="button" className="fc-add" onClick={() => setPickerOpen(true)}>
               <span className="fc-add-ico">
-                <Icon name="plus" size={22} />
+                <Icon name="plus" size={16} />
               </span>
-              <b>Add courses</b>
-              <span className="fc-hint">Search and select from the full course list</span>
+              <span className="fc-add-text">
+                <b>Add courses</b>
+                <small>Search the full course list</small>
+              </span>
             </button>
           )}
 
@@ -370,16 +358,14 @@ export default function FeeCalculator({ toast, onClose }) {
                   </div>
                 );
               })}
-              <small className="fc-hint">
-                Retake = first time retaking a course (50% off). Repeat = second time or more (full price). Neither gets a waiver.
-              </small>
+              <small className="fc-hint">Retake: 50% off · Repeat: full price · no waiver on either.</small>
             </div>
           )}
 
           <h4>Scholarship / waiver</h4>
           <div className="field">
             <FeeSelect ariaLabel="Scholarship or waiver" value={s.waiver} options={WAIVER_OPTIONS} onChange={(v) => set({ waiver: v })} />
-            <small className="fc-hint">Only the best one applies, scholarship and waiver cannot be combined.</small>
+            <small className="fc-hint">Only one waiver applies.</small>
           </div>
 
           {wv.capByResult && (
@@ -387,162 +373,154 @@ export default function FeeCalculator({ toast, onClose }) {
               label="Credits of the result trimester (optional)"
               value={s.resultCr}
               onChange={(v) => set({ resultCr: v })}
-              hint="The waiver covers only this many credits if you register for more."
+              hint="Waiver covers only these credits."
             />
           )}
 
-          <Num label="Transport / gym fee (optional)" value={s.extraFee} onChange={(v) => set({ extraFee: v })} step="1" hint="Paid in the same 40/30/30 installments." />
+          <Num label="Transport / gym fee (optional)" value={s.extraFee} onChange={(v) => set({ extraFee: v })} step="1" />
 
           {res.belowMin && (
-            <div className="notice">
-              You registered fewer than {RULES.minCredits} credits, so the {wv.label.split(" (")[0]} is not applied.
-            </div>
+            <div className="notice">Under {RULES.minCredits} credits, so the waiver is not applied.</div>
           )}
           {res.capped && (
-            <div className="notice">The waiver is limited to {s.resultCr} credits because of the result-trimester cap.</div>
+            <div className="notice">Waiver limited to {s.resultCr} credits (result-trimester cap).</div>
           )}
           {wv.pct > 0 && !res.belowMin && (
-            <div className="notice fc-soft">
-              Keep at least {RULES.minCredits} credits every trimester and a GPA of {RULES.minGpaScholarship}+ (check your scholarship&apos;s own GPA rule). Taking an &quot;I&quot; grade or an improvement exam removes the scholarship in the next trimester.
-            </div>
+            <small className="fc-hint">To keep it: at least {RULES.minCredits} credits and GPA {RULES.minGpaScholarship}+.</small>
           )}
 
           {hasCourses && (
-          <>
-          {/* ---------- breakdown ---------- */}
-          <h4>Breakdown</h4>
-          <div className="card fc-box">
-            <div className="fc-line">
-              <span>Regular tuition ({credits.normalCr} cr × {tk(res.rate)})</span>
-              <b>{tk(res.normalTuition)}</b>
-            </div>
-            {res.retakeTuition > 0 && (
-              <div className="fc-line">
-                <span>Retake (50% off)</span>
-                <b>{tk(res.retakeTuition)}</b>
-              </div>
-            )}
-            {res.repeatTuition > 0 && (
-              <div className="fc-line">
-                <span>Retake / repeat (full)</span>
-                <b>{tk(res.repeatTuition)}</b>
-              </div>
-            )}
-            {res.projectTuition > 0 && (
-              <div className="fc-line">
-                <span>Project / thesis / internship</span>
-                <b>{tk(res.projectTuition)}</b>
-              </div>
-            )}
-            <div className="fc-line">
-              <span>Trimester fee{res.prog.labFee ? " + lab fee" : ""}</span>
-              <b>{tk(res.trimFee)}</b>
-            </div>
-            {res.extraFee > 0 && (
-              <div className="fc-line">
-                <span>Transport / gym</span>
-                <b>{tk(res.extraFee)}</b>
-              </div>
-            )}
-            {res.waiverAmount + res.trimFeeWaiver > 0 && (
-              <div className="fc-line fc-ok">
-                <span>Waiver</span>
-                <b>− {tk(res.waiverAmount + res.trimFeeWaiver)}</b>
-              </div>
-            )}
-            <div className="fc-line fc-total">
-              <span>Net payable</span>
-              <b>{tk(res.net)}</b>
-            </div>
-          </div>
-
-          {/* ---------- installments + fines ---------- */}
-          <h4>Installments and late fine</h4>
-          <label className="field">
-            <span>Course advising / registration date (optional)</span>
-            <input type="date" value={s.regDate} onChange={(e) => set({ regDate: e.target.value })} />
-            {adv.state === "ok" && <small className="fc-hint">On time, no fine.</small>}
-            {adv.state === "late" && <small className="fc-bad">Late advising, fine {tk(adv.fine)} (allowed until {fmtDate(term.lateAdvisingEnd)}).</small>}
-            {adv.state === "closed" && <small className="fc-bad">Advising is closed for this trimester.</small>}
-          </label>
-
-          <div className="fc-inst">
-            {rows.map((r) => {
-              const st = r.key === "reg" ? null : stats[r.idx];
-              return (
-                <div className="card fc-row" key={r.key}>
-                  <div className="fc-row-top">
-                    <div>
-                      <b>{r.label}</b>
-                      {r.pct ? <em> {r.pct}%</em> : null}
-                      <div className="fc-sub">
-                        {r.due ? `Due ${fmtDate(r.due)}` : "Before course registration"} · total paid by then {tk(r.cumulative)}
-                      </div>
-                    </div>
-                    <span className="fc-amt">{tk(r.amount)}</span>
-                  </div>
-                  {st && (
-                    <div className="fc-row-bot">
-                      <label className="fc-paid">
-                        <span>Paid on</span>
-                        <input
-                          type="date"
-                          value={s.paid[r.idx]}
-                          onChange={(e) => {
-                            const p = [...s.paid];
-                            p[r.idx] = e.target.value;
-                            set({ paid: p });
-                          }}
-                        />
-                      </label>
-                      <span className={"fc-chip " + st.state}>
-                        {STATUS_TEXT[st.state]}
-                        {st.state === "upcoming" && ` · ${st.days} day${st.days === 1 ? "" : "s"} left`}
-                        {(st.state === "late" || st.state === "overdue") && ` · +${tk(st.fine)}`}
-                      </span>
-                    </div>
-                  )}
+            <>
+              {/* ---------- breakdown ---------- */}
+              <h4>Breakdown</h4>
+              <div className="card fc-box">
+                <div className="fc-line">
+                  <span>Regular tuition ({credits.normalCr} cr × {tk(res.rate)})</span>
+                  <b>{tk(res.normalTuition)}</b>
                 </div>
-              );
-            })}
-          </div>
-
-          <div className={"card fc-box" + (totalFine > 0 ? " fc-warn" : "")}>
-            <div className="fc-line fc-total">
-              <span>Total fine so far</span>
-              <b>{tk(totalFine)}</b>
-            </div>
-            {totalFine > 0 && (
-              <div className="fc-line">
-                <span>Amount with fine</span>
-                <b>{tk(res.net + totalFine)}</b>
+                {res.retakeTuition > 0 && (
+                  <div className="fc-line">
+                    <span>Retake (50% off)</span>
+                    <b>{tk(res.retakeTuition)}</b>
+                  </div>
+                )}
+                {res.repeatTuition > 0 && (
+                  <div className="fc-line">
+                    <span>Retake / repeat (full)</span>
+                    <b>{tk(res.repeatTuition)}</b>
+                  </div>
+                )}
+                {res.projectTuition > 0 && (
+                  <div className="fc-line">
+                    <span>Project / thesis / internship</span>
+                    <b>{tk(res.projectTuition)}</b>
+                  </div>
+                )}
+                <div className="fc-line">
+                  <span>Trimester fee{res.prog.labFee ? " + lab fee" : ""}</span>
+                  <b>{tk(res.trimFee)}</b>
+                </div>
+                {res.extraFee > 0 && (
+                  <div className="fc-line">
+                    <span>Transport / gym</span>
+                    <b>{tk(res.extraFee)}</b>
+                  </div>
+                )}
+                {res.waiverAmount + res.trimFeeWaiver > 0 && (
+                  <div className="fc-line fc-ok">
+                    <span>Waiver</span>
+                    <b>− {tk(res.waiverAmount + res.trimFeeWaiver)}</b>
+                  </div>
+                )}
+                <div className="fc-line fc-total">
+                  <span>Net payable</span>
+                  <b>{tk(res.net)}</b>
+                </div>
               </div>
-            )}
-          </div>
-          </>
+
+              {/* ---------- installments + fines ---------- */}
+              <h4>Installments and late fine</h4>
+              <label className="field">
+                <span>Course advising / registration date (optional)</span>
+                <input type="date" value={s.regDate} onChange={(e) => set({ regDate: e.target.value })} />
+                {adv.state === "ok" && <small className="fc-hint">On time, no fine.</small>}
+                {adv.state === "late" && <small className="fc-bad">Late advising, fine {tk(adv.fine)} (allowed until {fmtDate(term.lateAdvisingEnd)}).</small>}
+                {adv.state === "closed" && <small className="fc-bad">Advising is closed for this trimester.</small>}
+              </label>
+
+              <div className="fc-inst">
+                {rows.map((r) => {
+                  const st = r.key === "reg" ? null : stats[r.idx];
+                  return (
+                    <div className="card fc-row" key={r.key}>
+                      <div className="fc-row-top">
+                        <div>
+                          <b>{r.label}</b>
+                          {r.pct ? <em> {r.pct}%</em> : null}
+                          <div className="fc-sub">{r.due ? `Due ${fmtDate(r.due)}` : "At registration"}</div>
+                        </div>
+                        <span className="fc-amt">{tk(r.amount)}</span>
+                      </div>
+                      {st && (
+                        <div className="fc-row-bot">
+                          <label className="fc-paid">
+                            <span>Paid on</span>
+                            <input
+                              type="date"
+                              value={s.paid[r.idx]}
+                              onChange={(e) => {
+                                const p = [...s.paid];
+                                p[r.idx] = e.target.value;
+                                set({ paid: p });
+                              }}
+                            />
+                          </label>
+                          <span className={"fc-chip " + st.state}>
+                            {STATUS_TEXT[st.state]}
+                            {st.state === "upcoming" && ` · ${st.days} day${st.days === 1 ? "" : "s"} left`}
+                            {(st.state === "late" || st.state === "overdue") && ` · +${tk(st.fine)}`}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className={"card fc-box" + (totalFine > 0 ? " fc-warn" : "")}>
+                <div className="fc-line fc-total">
+                  <span>Total fine so far</span>
+                  <b>{tk(totalFine)}</b>
+                </div>
+                {totalFine > 0 && (
+                  <div className="fc-line">
+                    <span>Amount with fine</span>
+                    <b>{tk(res.net + totalFine)}</b>
+                  </div>
+                )}
+              </div>
+            </>
           )}
 
           {/* ---------- extras ---------- */}
           <h4>If you drop a course</h4>
           <div className="notice fc-soft">
-            {drop.pct === 100 && <>Dropping today gives a 100% adjustable refund (until {fmtDate(drop.until)}). </>}
-            {drop.pct === 50 && <>Dropping today gives a 50% adjustable refund (until {fmtDate(drop.until)}). </>}
-            {drop.pct === 0 && <>The refund deadlines have passed. </>}
-            100% until {fmtDate(term.drop100)}, 50% until {fmtDate(term.drop50)}, last day of withdrawal {fmtDate(term.withdrawal)}.
+            {drop.pct > 0 ? `${drop.pct}% refund if dropped today (until ${fmtDate(drop.until)}).` : "Refund deadlines have passed."}{" "}
+            Withdrawal ends {fmtDate(term.withdrawal)}.
           </div>
 
           {hasCourses && (
-          <>
-          <h4>Same credits, different waiver</h4>
-          <div className="card fc-box">
-            {compare.map((c) => (
-              <div className="fc-line" key={c.label}>
-                <span>{c.label}</span>
-                <b>{tk(c.net)}</b>
+            <>
+              <h4>Same credits, different waiver</h4>
+              <div className="card fc-box">
+                {compare.map((c) => (
+                  <div className="fc-line" key={c.label}>
+                    <span>{c.label}</span>
+                    <b>{tk(c.net)}</b>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          </>
+            </>
           )}
 
           <h4>Whole degree ({res.prog.name}, {res.prog.credits} credits)</h4>
@@ -559,10 +537,10 @@ export default function FeeCalculator({ toast, onClose }) {
               <span>50% waiver</span>
               <b>{tk(res.prog.degree.w50)}</b>
             </div>
-            <small className="fc-hint">From the UIU fee table. It includes the admission fee and every trimester fee.</small>
+            <small className="fc-hint">Includes admission and all trimester fees.</small>
           </div>
 
-          <p className="fc-foot">UIU may change fees and policies without notice. This is an estimate, confirm with the accounts office.</p>
+          <p className="fc-foot">Estimate only. Confirm with the UIU accounts office.</p>
         </div>
 
         <div className="m-foot">
@@ -574,6 +552,15 @@ export default function FeeCalculator({ toast, onClose }) {
           </button>
         </div>
       </div>
+
+      {pickerOpen && (
+        <CoursePicker
+          selected={s.picked}
+          rec={rec}
+          onApply={applyPicked}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
     </div>
   );
 }
