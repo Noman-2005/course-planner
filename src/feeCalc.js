@@ -49,7 +49,19 @@ export function calcFee(input) {
   const waiverAmount = active ? waivedCr * rate * (wv.pct / 100) : 0;
   const trimFeeWaiver = active && wv.allFees ? trimFee : 0;
 
-  const net = Math.max(0, grossTuition + trimFee + extraFee - waiverAmount - trimFeeWaiver);
+    // refund for dropped courses: the course tuition minus the waiver on it, times the refund percent
+  let refund = 0;
+  for (const d of Array.isArray(input.dropped) ? input.dropped : []) {
+    const cr = n(d.cr);
+    const pct = Math.min(n(d.pct), 100);
+    if (!cr || !pct) continue;
+    const full = cr * rate * (d.type === "retake" ? 1 - RULES.retakeDiscount : 1);
+    const waived = d.type === "normal" && active && normalCr > 0 ? waiverAmount * (cr / normalCr) : 0;
+    refund += Math.max(0, full - waived) * (pct / 100);
+  }
+  refund = round(refund);
+
+  const net = Math.max(0, grossTuition + trimFee + extraFee - waiverAmount - trimFeeWaiver - refund);
 
   return {
     prog,
@@ -65,6 +77,7 @@ export function calcFee(input) {
     grossTuition,
     waiverAmount: round(waiverAmount),
     trimFeeWaiver,
+        refund,
     belowMin,
     capped: !!(wv.capByResult && n(input.resultCr) > 0 && n(input.resultCr) < normalCr),
     gross: grossTuition + trimFee + extraFee,
@@ -160,6 +173,7 @@ export function summaryText(res, rows, termLabel) {
     `${res.prog.name}, ${res.totalCr} credits`,
     `Gross: ${f(res.gross)}`,
     `Waiver (${res.wv.label}): -${f(res.waiverAmount + res.trimFeeWaiver)}`,
+        ...(res.refund > 0 ? [`Drop refund: -${f(res.refund)}`] : []),
     `Net payable: ${f(res.net)}`,
     "",
     ...rows.map((r) => `${r.label}: ${f(r.amount)}${r.due ? " (by " + fmtDate(r.due) + ")" : ""}`),

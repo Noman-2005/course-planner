@@ -26,6 +26,7 @@ const DEFAULTS = {
   mode: "running", // "running" = courses marked Running in the Graduation Tracker, "manual" = picked by hand
   picked: [], // course codes picked in manual mode
   cstat: {}, // per-course status: { "CSE 1111": "retake" | "repeat" }, empty means regular
+    cdrop: {}, // dropped courses: { "CSE 1111": "2026-12-05" } = date the course was dropped
   resultCr: "",
   extraFee: "",
   regDate: "",
@@ -104,6 +105,13 @@ const STATUS_TEXT = {
 
 // project / thesis / internship courses get no waiver and no retake toggle
 const isProject = (c) => /final year design project|thesis|internship/i.test(c.title);
+// how a course dropped on `date` is treated
+function dropInfo(term, date) {
+  if (date > term.withdrawal) return { state: "closed", pct: 0 };
+  const d = dropStatus(term, date);
+  return { state: d.pct === 100 ? "full" : d.pct === 50 ? "half" : "none", pct: d.pct };
+}
+const DROP_TEXT = { full: "100% refund", half: "50% refund", none: "No refund", closed: "Drop period over" };
 
 export default function FeeCalculator({ toast, onClose }) {
   useEscape(onClose);
@@ -121,7 +129,8 @@ export default function FeeCalculator({ toast, onClose }) {
     const cstat = r.cstat && typeof r.cstat === "object" && !Array.isArray(r.cstat) ? r.cstat : {};
     const picked = Array.isArray(r.picked) ? r.picked.filter((x) => typeof x === "string" && BY[x]) : [];
     const mode = r.mode === "manual" ? "manual" : "running";
-    return { ...DEFAULTS, ...r, paid, cstat, picked, mode };
+        const cdrop = r.cdrop && typeof r.cdrop === "object" && !Array.isArray(r.cdrop) ? r.cdrop : {};
+    return { ...DEFAULTS, ...r, paid, cstat, cdrop, picked, mode };
   }, [raw]);
   const set = (patch) => setRaw({ ...s, ...patch });
 
@@ -146,17 +155,20 @@ export default function FeeCalculator({ toast, onClose }) {
   const hasCourses = list.length > 0;
 
   // split the chosen credits into the four fee groups
-  const credits = useMemo(() => {
-    const g = { normalCr: 0, retakeCr: 0, repeatCr: 0, projectCr: 0 };
+    const credits = useMemo(() => {
+    const g = { normalCr: 0, retakeCr: 0, repeatCr: 0, projectCr: 0, dropped: [] };
     for (const c of list) {
       const cr = Number(c.credit) || 0;
-      if (isProject(c)) g.projectCr += cr;
-      else if (s.cstat[c.code] === "retake") g.retakeCr += cr;
-      else if (s.cstat[c.code] === "repeat") g.repeatCr += cr;
-      else g.normalCr += cr;
+      let type = "normal";
+      if (isProject(c)) type = "project";
+      else if (s.cstat[c.code] === "retake") type = "retake";
+      else if (s.cstat[c.code] === "repeat") type = "repeat";
+      g[type + "Cr"] += cr;
+      const dropDate = s.cdrop[c.code];
+      if (dropDate) g.dropped.push({ cr, type, pct: dropStatus(term, dropDate).pct });
     }
     return g;
-  }, [list, s.cstat]);
+  }, [list, s.cstat, s.cdrop, term]);
 
   const setCourse = (code, v) => {
     playTick("select");
@@ -180,9 +192,25 @@ export default function FeeCalculator({ toast, onClose }) {
     playTick("deselect");
     const cstat = { ...s.cstat };
     delete cstat[code];
-    set({ picked: s.picked.filter((x) => x !== code), cstat });
+        const cdrop = { ...s.cdrop };
+    delete cdrop[code];
+    set({ picked: s.picked.filter((x) => x !== code), cstat, cdrop });
   };
 
+    // drop / undo drop of a course, the date defaults to today
+  const toggleDrop = (code) => {
+    playTick("select");
+    const next = { ...s.cdrop };
+    if (next[code]) delete next[code];
+    else next[code] = today;
+    set({ cdrop: next });
+  };
+  const setDropDate = (code, v) => {
+    const next = { ...s.cdrop };
+    if (v) next[code] = v;
+    else delete next[code];
+    set({ cdrop: next });
+  };
   // set or clear the "paid on" date of one installment
   const setPaid = (idx, value) => {
     const p = [...s.paid];
@@ -331,11 +359,13 @@ export default function FeeCalculator({ toast, onClose }) {
                   </button>
                 )}
               </div>
-              {list.map((c) => {
+                           {list.map((c) => {
                 const proj = isProject(c);
                 const st = s.cstat[c.code] || "regular";
+                const dd = s.cdrop[c.code] || "";
+                const di = dd ? dropInfo(term, dd) : null;
                 return (
-                  <div className="card fc-course" key={c.code}>
+                  <div className={"card fc-course" + (dd ? " dropped" : "")} key={c.code}>
                     <div className="fc-course-main">
                       <b>{c.code}</b>
                       <em>{c.credit} cr</em>
@@ -357,12 +387,27 @@ export default function FeeCalculator({ toast, onClose }) {
                           ))}
                         </div>
                       )}
+                      <button type="button" className={"chip fc-dropchip" + (dd ? " on" : "")} aria-pressed={!!dd} onClick={() => toggleDrop(c.code)}>
+                        Drop
+                      </button>
                       {s.mode === "manual" && (
                         <button className="fc-x" aria-label={`Remove ${c.code}`} onClick={() => removePicked(c.code)}>
                           <Icon name="close" size={14} />
                         </button>
                       )}
                     </div>
+                    {dd && (
+                      <div className="fc-dropbar">
+                        <label className="fc-paid">
+                          <span>Dropped on</span>
+                          <input type="date" value={dd} onChange={(e) => setDropDate(c.code, e.target.value)} />
+                        </label>
+                        <span className={"fc-chip drop-" + di.state}>
+                          {DROP_TEXT[di.state]}
+                          {di.pct > 0 && " · adjustable"}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -432,6 +477,12 @@ export default function FeeCalculator({ toast, onClose }) {
                   <div className="fc-line">
                     <span>Transport / gym</span>
                     <b>{tk(res.extraFee)}</b>
+                  </div>
+                )}
+                                {res.refund > 0 && (
+                  <div className="fc-line fc-ok">
+                    <span>Drop refund (adjustable)</span>
+                    <b>− {tk(res.refund)}</b>
                   </div>
                 )}
                 {res.waiverAmount + res.trimFeeWaiver > 0 && (
