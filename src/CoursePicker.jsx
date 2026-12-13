@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import Icon from "./Icon.jsx";
 import { useEscape } from "./utils.js";
@@ -20,14 +20,44 @@ const FILTERS = [
 
 const GROUP_TITLE = { ged: "General education", elective: "Electives" };
 
+function GradeTag({ grade }) {
+  if (!grade) return null;
+  if (grade === RUNNING) return <span className="cpk-tag run">Running</span>;
+  if (grade === "F") return <span className="cpk-tag f">F</span>;
+  return <span className="cpk-tag">Done · {grade}</span>;
+}
+
+// one course row, memoized so toggling a course only re-renders that row
+const Row = memo(function Row({ c, sel, grade, onToggle }) {
+  return (
+    <button type="button" className={"cpk-row" + (sel ? " sel" : "")} role="checkbox" aria-checked={sel} onClick={() => onToggle(c.code)}>
+      <span className="cpk-check" aria-hidden="true">
+        {sel && <Icon name="check" size={14} />}
+      </span>
+      <span className="cpk-main">
+        <b>{c.code}</b>
+        <span>{c.title}</span>
+      </span>
+      <span className="cpk-meta">
+        <GradeTag grade={grade} />
+        <span className="cpk-cr">{c.credit} cr</span>
+      </span>
+    </button>
+  );
+});
+
+const COARSE = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+
 export default function CoursePicker({ selected = [], rec = {}, onApply, onClose }) {
   useEscape(onClose);
   const [draft, setDraft] = useState(() => new Set(selected));
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("all");
+  // typing stays instant, the list catches up right after
+  const dq = useDeferredValue(q);
 
   const groups = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = dq.trim().toLowerCase();
     const list = COURSES.filter(
       (c) => (filter === "all" || c.type === filter) && (!needle || (c.code + " " + c.title).toLowerCase().includes(needle))
     );
@@ -39,25 +69,20 @@ export default function CoursePicker({ selected = [], rec = {}, onApply, onClose
     push(GROUP_TITLE.ged, list.filter((c) => c.type === "ged"));
     push(GROUP_TITLE.elective, list.filter((c) => c.type === "elective"));
     return out;
-  }, [q, filter]);
+  }, [dq, filter]);
 
   const picked = [...draft];
   const totalCr = picked.reduce((a, code) => a + (COURSES.find((c) => c.code === code)?.credit || 0), 0);
 
-  const toggle = (code) =>
-    setDraft((d) => {
-      const n = new Set(d);
-      n.has(code) ? n.delete(code) : n.add(code);
-      return n;
-    });
-
-  const tag = (code) => {
-    const g = rec[code];
-    if (!g) return null;
-    if (g === RUNNING) return <span className="cpk-tag run">Running</span>;
-    if (g === "F") return <span className="cpk-tag f">F</span>;
-    return <span className="cpk-tag">Done · {g}</span>;
-  };
+  const toggle = useCallback(
+    (code) =>
+      setDraft((d) => {
+        const n = new Set(d);
+        n.has(code) ? n.delete(code) : n.add(code);
+        return n;
+      }),
+    []
+  );
 
   return createPortal(
     <div className="cpk-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -75,7 +100,7 @@ export default function CoursePicker({ selected = [], rec = {}, onApply, onClose
         <div className="cpk-tools">
           <div className="cpk-search">
             <Icon name="search" size={16} />
-            <input type="search" placeholder="Search by code or title" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+            <input type="search" placeholder="Search by code or title" value={q} onChange={(e) => setQ(e.target.value)} autoFocus={!COARSE} />
           </div>
           <div className="chips cpk-filters">
             {FILTERS.map(([id, label]) => (
@@ -91,30 +116,9 @@ export default function CoursePicker({ selected = [], rec = {}, onApply, onClose
           {groups.map((g) => (
             <div key={g.title}>
               <div className="cpk-group">{g.title}</div>
-              {g.items.map((c) => {
-                const sel = draft.has(c.code);
-                return (
-                  <button
-                    key={c.code}
-                    className={"cpk-row" + (sel ? " sel" : "")}
-                    role="checkbox"
-                    aria-checked={sel}
-                    onClick={() => toggle(c.code)}
-                  >
-                    <span className="cpk-check" aria-hidden="true">
-                      {sel && <Icon name="check" size={14} />}
-                    </span>
-                    <span className="cpk-main">
-                      <b>{c.code}</b>
-                      <span>{c.title}</span>
-                    </span>
-                    <span className="cpk-meta">
-                      {tag(c.code)}
-                      <span className="cpk-cr">{c.credit} cr</span>
-                    </span>
-                  </button>
-                );
-              })}
+              {g.items.map((c) => (
+                <Row key={c.code} c={c} sel={draft.has(c.code)} grade={rec[c.code]} onToggle={toggle} />
+              ))}
             </div>
           ))}
         </div>

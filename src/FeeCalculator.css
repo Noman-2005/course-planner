@@ -102,6 +102,12 @@
   gap: 10px;
   flex-wrap: wrap;
 }
+.fc-paid-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .fc-paid {
   display: flex;
   align-items: center;
@@ -114,6 +120,25 @@
   width: auto;
   padding: 6px 10px;
   font-size: 13px;
+}
+
+/* undo a wrongly marked payment */
+.fc-undo {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.15s, border-color 0.15s;
+}
+.fc-undo:hover,
+.fc-undo:active {
+  color: var(--danger);
+  border-color: var(--danger);
 }
 
 .fc-chip {
@@ -227,46 +252,45 @@
   }
 }
 
-/* ---------- compact "Add courses" button ---------- */
-button.fc-add {
-  width: 100%;
+/* ---------- "Add courses" box: only the plus button is clickable ---------- */
+.fc-addbox {
   display: flex;
-  flex-direction: row;
   align-items: center;
-  justify-content: flex-start;
   gap: 12px;
   padding: 10px 14px;
-  text-align: left;
-  color: var(--text);
-  background: var(--card);
   border: 1px dashed var(--line);
   border-radius: 14px;
-  cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
+  background: var(--card);
 }
-button.fc-add:hover,
-button.fc-add:focus-visible {
-  border-color: var(--accent);
-  background: var(--glow);
-  outline: none;
-}
-button.fc-add .fc-add-ico {
-  width: 32px;
-  height: 32px;
+.fc-plus {
+  width: 40px;
+  height: 40px;
   flex: none;
-  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  color: #fff;
+  background: linear-gradient(135deg, #ff6a00, #e55f00);
+  box-shadow: 0 8px 16px -10px rgba(255, 106, 0, 0.8);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.15s;
 }
-.fc-add-text {
+.fc-plus:active {
+  transform: scale(0.93);
+}
+.fc-addbox-text {
   display: flex;
   flex-direction: column;
   gap: 1px;
   min-width: 0;
 }
-.fc-add-text b {
+.fc-addbox-text b {
   font-size: 14px;
   font-weight: 600;
 }
-.fc-add-text small {
+.fc-addbox-text small {
   font-size: 12px;
   color: var(--muted);
 }

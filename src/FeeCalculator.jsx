@@ -183,6 +183,13 @@ export default function FeeCalculator({ toast, onClose }) {
     set({ picked: s.picked.filter((x) => x !== code), cstat });
   };
 
+  // set or clear the "paid on" date of one installment
+  const setPaid = (idx, value) => {
+    const p = [...s.paid];
+    p[idx] = value;
+    set({ paid: p });
+  };
+
   const res = useMemo(() => calcFee({ ...s, ...credits, programId: s.program, waiverId: s.waiver }), [s, credits]);
   const rows = useMemo(() => buildInstallments(res.net, s.batch, term.installments), [res.net, s.batch, term]);
 
@@ -299,16 +306,17 @@ export default function FeeCalculator({ toast, onClose }) {
             </div>
           )}
 
+          {/* only the plus button opens the picker, the box itself is not clickable */}
           {!hasCourses && s.mode === "manual" && (
-            <button type="button" className="fc-add" onClick={() => setPickerOpen(true)}>
-              <span className="fc-add-ico">
-                <Icon name="plus" size={16} />
-              </span>
-              <span className="fc-add-text">
+            <div className="fc-addbox">
+              <button type="button" className="fc-plus" aria-label="Add courses" onClick={() => setPickerOpen(true)}>
+                <Icon name="plus" size={18} />
+              </button>
+              <div className="fc-addbox-text">
                 <b>Add courses</b>
-                <small>Search the full course list</small>
-              </span>
-            </button>
+                <small>Tap + to search the course list</small>
+              </div>
+            </div>
           )}
 
           {hasCourses && (
@@ -319,7 +327,7 @@ export default function FeeCalculator({ toast, onClose }) {
                 </span>
                 {s.mode === "manual" && (
                   <button className="btn ghost sm" onClick={() => setPickerOpen(true)}>
-                    <Icon name="plus" size={13} /> Add / edit courses
+                    <Icon name="plus" size={13} /> Add
                   </button>
                 )}
               </div>
@@ -463,18 +471,17 @@ export default function FeeCalculator({ toast, onClose }) {
                       </div>
                       {st && (
                         <div className="fc-row-bot">
-                          <label className="fc-paid">
-                            <span>Paid on</span>
-                            <input
-                              type="date"
-                              value={s.paid[r.idx]}
-                              onChange={(e) => {
-                                const p = [...s.paid];
-                                p[r.idx] = e.target.value;
-                                set({ paid: p });
-                              }}
-                            />
-                          </label>
+                          <div className="fc-paid-wrap">
+                            <label className="fc-paid">
+                              <span>Paid on</span>
+                              <input type="date" value={s.paid[r.idx]} onChange={(e) => setPaid(r.idx, e.target.value)} />
+                            </label>
+                            {s.paid[r.idx] && (
+                              <button type="button" className="fc-undo" onClick={() => setPaid(r.idx, "")}>
+                                Unpaid
+                              </button>
+                            )}
+                          </div>
                           <span className={"fc-chip " + st.state}>
                             {STATUS_TEXT[st.state]}
                             {st.state === "upcoming" && ` · ${st.days} day${st.days === 1 ? "" : "s"} left`}
