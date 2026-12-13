@@ -15,6 +15,8 @@ import { playTick, isSoundOn, setSoundOn } from "./sound.js";
 import uiuLogo from "./assets/uiu-logo.png";
 
 const AdminModal = lazy(() => import("./AdminModal.jsx"));
+// fee calculator is loaded only when the modal is opened
+const FeeCalculator = lazy(() => import("./FeeCalculator.jsx"));
 const loadGrad = () => import("./GraduationTracker.jsx");
 const GraduationTracker = lazy(loadGrad);
 if (typeof window !== "undefined") {
@@ -264,6 +266,7 @@ const autoMode = AUTO_MODES.some((m) => m.id === autoModeRaw) ? autoModeRaw : "d
   const [showIcs, setShowIcs] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
     const [showGrad, setShowGrad] = useState(false);
+const [showFee, setShowFee] = useState(false);
       const [showSync, setShowSync] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -741,7 +744,7 @@ function pick(code, sec) {
                 >
                   <Icon name="lock" size={16} /> Admin
                 </button>
-                <button
+                                <button
                   className="more-item"
                   role="menuitem"
                   onClick={() => {
@@ -750,6 +753,16 @@ function pick(code, sec) {
                   }}
                 >
                   <Icon name="cap" size={16} /> Graduation Tracker
+                </button>
+                <button
+                  className="more-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setShowFee(true);
+                  }}
+                >
+                  <Icon name="calc" size={16} /> Fee Calculator
                 </button>
                 <button
                   className="more-item"
@@ -1065,7 +1078,7 @@ function pick(code, sec) {
           <AdminModal departments={depts || []} onClose={() => setShowAdmin(false)} onPublished={loadList} />
         </Suspense>
       )}
-            {showGrad && (
+             {showGrad && (
         <Suspense fallback={null}>
           <GraduationTracker
             offered={base.courses.map((c) => c.code)}
@@ -1073,6 +1086,11 @@ function pick(code, sec) {
             onAddToPlanner={addCourse}
             onClose={() => setShowGrad(false)}
           />
+        </Suspense>
+      )}
+      {showFee && (
+        <Suspense fallback={null}>
+          <FeeCalculator toast={toast} onClose={() => setShowFee(false)} />
         </Suspense>
       )}
       {showPlans && (

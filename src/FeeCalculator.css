@@ -1,0 +1,182 @@
+/* Fee calculator styles. Uses the app's existing theme variables. */
+.fc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+@media (max-width: 520px) {
+  .fc-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.fc-hint {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.fc-bad {
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fc-soft {
+  background: var(--line-soft);
+  border-color: var(--line);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.fc-box {
+  padding: 8px 16px;
+  display: flex;
+  flex-direction: column;
+}
+.fc-box.fc-warn {
+  border-color: rgba(255, 0, 0, 0.5);
+}
+
+.fc-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 14px;
+}
+.fc-line:last-of-type {
+  border-bottom: 0;
+}
+.fc-line b {
+  white-space: nowrap;
+}
+.fc-line.fc-ok b {
+  color: var(--ok);
+}
+.fc-line.fc-total {
+  font-weight: 700;
+}
+.fc-line.fc-total b {
+  color: var(--accent);
+  font-size: 16px;
+}
+
+.fc-inst {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fc-row {
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fc-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.fc-row-top em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 12px;
+}
+.fc-sub {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+.fc-amt {
+  font-weight: 700;
+  font-size: 16px;
+  white-space: nowrap;
+}
+.fc-row-bot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fc-paid {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.fc-paid input {
+  width: auto;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.fc-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--line);
+  background: var(--line-soft);
+  color: var(--muted);
+}
+.fc-chip.ontime {
+  color: var(--ok);
+  border-color: rgba(34, 197, 94, 0.5);
+  background: rgba(34, 197, 94, 0.1);
+}
+.fc-chip.late,
+.fc-chip.overdue {
+  color: var(--danger);
+  border-color: rgba(255, 0, 0, 0.45);
+  background: rgba(255, 0, 0, 0.08);
+}
+.fc-chip.upcoming {
+  color: var(--warn);
+  border-color: rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.fc-foot {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 4px 0 0;
+}
+/* running course rows */
+.fc-courses {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fc-course {
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fc-course-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+.fc-course-main em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 12px;
+}
+.fc-course-chips {
+  margin-top: 0;
+  flex-wrap: nowrap;
+}
+.fc-course-chips .chip {
+  padding: 5px 11px;
+  font-size: 12px;
+}

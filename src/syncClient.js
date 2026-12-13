@@ -11,8 +11,8 @@ export const SYNC_KEYS = [
   "cp-auto-mode",
   "cp-grad",
   "cp-profile-name",
+  "cp-fee",
 ];
-
 // values that mean "nothing saved yet" — they are never uploaded
 const DEFAULTS = {
   "cp-dept": '""',
@@ -22,8 +22,9 @@ const DEFAULTS = {
   "cp-plans": "[]",
   "cp-title": '"My Semester Routine"',
   "cp-auto-mode": '"default"',
-  "cp-grad": "{}",
+    "cp-grad": "{}",
   "cp-profile-name": '""',
+  "cp-fee": "{}",
 };
 
 const K_CODE = "cp-sync-code";

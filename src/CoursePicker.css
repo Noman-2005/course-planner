@@ -1,0 +1,356 @@
+/* Course picker + mode switch for the fee calculator. Orange accent comes from the app theme. */
+
+/* ---------- mode switch (Running courses | Choose manually) ---------- */
+.fc-mode {
+  --i: 0;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  background: var(--line-soft);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.fc-mode::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 2);
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid rgba(255, 106, 0, 0.45);
+  box-shadow: 0 8px 18px -10px rgba(255, 106, 0, 0.6);
+  transform: translateX(calc(var(--i) * 100%));
+  transition: transform 0.25s cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+.fc-mode button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--muted);
+  transition: color 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.fc-mode button[aria-selected="true"] {
+  color: var(--text);
+}
+.fc-mode button small {
+  min-width: 20px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--line);
+  color: var(--muted);
+}
+.fc-mode button[aria-selected="true"] small {
+  background: var(--glow);
+  color: var(--accent);
+}
+
+/* ---------- selected course list tweaks ---------- */
+.fc-sum {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fc-sum span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.fc-sum b {
+  color: var(--text);
+}
+.fc-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 26px 16px;
+  text-align: center;
+  border: 2px dashed var(--line);
+  border-radius: 18px;
+  transition: border-color 0.15s, background 0.15s;
+}
+.fc-add:hover {
+  border-color: var(--accent);
+  background: var(--glow);
+}
+.fc-add-ico {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  color: var(--accent);
+  background: var(--glow);
+  border: 1px solid rgba(255, 106, 0, 0.4);
+}
+.fc-x {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 9px;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.fc-x:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.fc-course-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- picker ---------- */
+.cpk-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.55);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: cpk-fade 0.18s ease both;
+}
+@keyframes cpk-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.cpk {
+  width: min(660px, 100%);
+  max-height: min(760px, 92vh);
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  animation: cpk-rise 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+@keyframes cpk-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.cpk-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 6px;
+}
+.cpk-head h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.cpk-head p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.cpk-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 20px 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.cpk-search {
+  position: relative;
+}
+.cpk-search svg {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.cpk-search input {
+  padding-left: 38px;
+  border-radius: 14px;
+}
+.cpk-filters {
+  margin-top: 0;
+}
+
+.cpk-list {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 12px 10px;
+}
+.cpk-group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 12px 8px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: var(--card);
+}
+.cpk-empty {
+  padding: 40px 12px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.cpk-row {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 14px;
+  color: var(--text);
+  transition: background 0.12s;
+  -webkit-tap-highlight-color: transparent;
+}
+.cpk-row:hover {
+  background: var(--glow);
+}
+.cpk-row.sel {
+  background: rgba(255, 106, 0, 0.1);
+}
+.cpk-check {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  border: 1.5px solid var(--line);
+  color: #fff;
+  transition: background 0.12s, border-color 0.12s, transform 0.12s;
+}
+.cpk-row:hover .cpk-check {
+  border-color: var(--accent);
+}
+.cpk-row.sel .cpk-check {
+  background: var(--accent);
+  border-color: var(--accent);
+  transform: scale(1.05);
+}
+.cpk-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.cpk-main b {
+  font-size: 14px;
+}
+.cpk-main span {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.cpk-meta {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cpk-cr {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--line-soft);
+  border: 1px solid var(--line);
+}
+.cpk-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.cpk-tag.run {
+  color: var(--accent);
+  border-color: rgba(255, 106, 0, 0.45);
+  background: var(--glow);
+}
+.cpk-tag.f {
+  color: var(--danger);
+  border-color: rgba(255, 0, 0, 0.45);
+}
+
+.cpk-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+}
+.cpk-count {
+  color: var(--muted);
+  font-size: 13px;
+}
+.cpk-count b {
+  color: var(--accent);
+}
+.cpk-actions {
+  display: flex;
+  gap: 8px;
+}
+
+@media (max-width: 560px) {
+  .cpk-overlay {
+    padding: 0;
+    align-items: flex-end;
+  }
+  .cpk {
+    width: 100%;
+    max-height: 94vh;
+    border-radius: 24px 24px 0 0;
+  }
+  .cpk-tag {
+    display: none;
+  }
+}

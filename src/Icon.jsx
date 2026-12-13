@@ -71,11 +71,17 @@ const P = {
       <circle cx="19" cy="12" r="1.7" fill="currentColor" />
     </>
   ),
-  cap: (
+    cap: (
     <>
       <path d="M2 9l10-5 10 5-10 5L2 9z" />
       <path d="M6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5" />
       <path d="M22 9v6" />
+    </>
+  ),
+  calc: (
+    <>
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01" />
     </>
   ),
   lock: (
