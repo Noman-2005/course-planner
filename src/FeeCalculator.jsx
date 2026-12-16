@@ -29,7 +29,8 @@ const DEFAULTS = {
     cdrop: {}, // dropped courses: { "CSE 1111": "2026-12-05" } = date the course was dropped
   resultCr: "",
   extraFee: "",
-  regDate: "",
+    regDate: "", // one date for all courses
+  cregs: {}, // per-course override: { "CSE 1111": "2026-12-05" }
   paid: ["", "", ""],
 };
 
@@ -130,7 +131,8 @@ export default function FeeCalculator({ toast, onClose }) {
     const picked = Array.isArray(r.picked) ? r.picked.filter((x) => typeof x === "string" && BY[x]) : [];
     const mode = r.mode === "manual" ? "manual" : "running";
         const cdrop = r.cdrop && typeof r.cdrop === "object" && !Array.isArray(r.cdrop) ? r.cdrop : {};
-    return { ...DEFAULTS, ...r, paid, cstat, cdrop, picked, mode };
+        const cregs = r.cregs && typeof r.cregs === "object" && !Array.isArray(r.cregs) ? r.cregs : {};
+    return { ...DEFAULTS, ...r, paid, cstat, cdrop, cregs, picked, mode };
   }, [raw]);
   const set = (patch) => setRaw({ ...s, ...patch });
 
@@ -192,9 +194,11 @@ export default function FeeCalculator({ toast, onClose }) {
     playTick("deselect");
     const cstat = { ...s.cstat };
     delete cstat[code];
-        const cdrop = { ...s.cdrop };
+            const cdrop = { ...s.cdrop };
     delete cdrop[code];
-    set({ picked: s.picked.filter((x) => x !== code), cstat, cdrop });
+    const cregs = { ...s.cregs };
+    delete cregs[code];
+    set({ picked: s.picked.filter((x) => x !== code), cstat, cdrop, cregs });
   };
 
     // drop / undo drop of a course, the date defaults to today
@@ -217,6 +221,11 @@ export default function FeeCalculator({ toast, onClose }) {
     p[idx] = value;
     set({ paid: p });
   };
+    // registration date of one course: its own date if set, otherwise the common date
+  const regOf = (code) => (s.cregs[code] !== undefined ? s.cregs[code] : s.regDate);
+  // common date: applies to every course and removes the per-course overrides
+  const setAllReg = (v) => set({ regDate: v, cregs: {} });
+  const setCourseReg = (code, v) => set({ cregs: { ...s.cregs, [code]: v } });
 
   const res = useMemo(() => calcFee({ ...s, ...credits, programId: s.program, waiverId: s.waiver }), [s, credits]);
   const rows = useMemo(() => buildInstallments(res.net, s.batch, term.installments), [res.net, s.batch, term]);
@@ -224,8 +233,11 @@ export default function FeeCalculator({ toast, onClose }) {
   // fines
   const instRows = rows.filter((r) => r.key !== "reg");
   const stats = instRows.map((r) => installmentStatus(r.due, s.paid[r.idx], today));
-  const adv = advisingStatus(term, s.regDate);
+  const regDates = list.map((c) => regOf(c.code)).filter(Boolean);
+  const latestReg = regDates.length ? regDates.reduce((a, b) => (a > b ? a : b)) : "";
+  const adv = advisingStatus(term, latestReg);
   const totalFine = stats.reduce((a, x) => a + x.fine, 0) + adv.fine;
+  const payable = res.net + totalFine;
   const drop = dropStatus(term, today);
 
   // quick comparison of waiver levels for the same credits
@@ -283,8 +295,8 @@ export default function FeeCalculator({ toast, onClose }) {
               </div>
               <div className="stat card fc-net">
                 <span className="stat-l">Net payable</span>
-                <span className="stat-v" style={{ color: "var(--accent)" }}>
-                  {tk(res.net)}
+                               <span className="stat-v" style={{ color: "var(--accent)" }}>
+                  {tk(payable)}
                 </span>
               </div>
             </section>
@@ -357,7 +369,23 @@ export default function FeeCalculator({ toast, onClose }) {
                   <button className="btn ghost sm" onClick={() => setPickerOpen(true)}>
                     <Icon name="plus" size={13} /> Add
                   </button>
-                )}
+                               )}
+              </div>
+              <div className="fc-regall">
+                <div className="fc-paid-wrap">
+                  <label className="fc-paid">
+                    <span>Registration on (all courses, optional)</span>
+                    <input type="date" value={s.regDate} onChange={(e) => setAllReg(e.target.value)} />
+                  </label>
+                  {s.regDate && (
+                    <button type="button" className="fc-undo" onClick={() => setAllReg("")}>
+                      Clear
+                    </button>
+                  )}
+                </div>
+                {adv.state === "ok" && <small className="fc-hint">On time, no fine.</small>}
+                {adv.state === "late" && <small className="fc-bad">Late advising, fine {tk(adv.fine)} (allowed until {fmtDate(term.lateAdvisingEnd)}).</small>}
+                {adv.state === "closed" && <small className="fc-bad">Advising is closed for this trimester.</small>}
               </div>
                            {list.map((c) => {
                 const proj = isProject(c);
@@ -394,7 +422,20 @@ export default function FeeCalculator({ toast, onClose }) {
                         <button className="fc-x" aria-label={`Remove ${c.code}`} onClick={() => removePicked(c.code)}>
                           <Icon name="close" size={14} />
                         </button>
-                      )}
+                                            )}
+                    </div>
+                    <div className="fc-dropbar">
+                      <div className="fc-paid-wrap">
+                        <label className="fc-paid">
+                          <span>Registration on</span>
+                          <input type="date" value={regOf(c.code)} onChange={(e) => setCourseReg(c.code, e.target.value)} />
+                        </label>
+                        {regOf(c.code) && (
+                          <button type="button" className="fc-undo" onClick={() => setCourseReg(c.code, "")}>
+                            Clear
+                          </button>
+                        )}
+                      </div>
                     </div>
                     {dd && (
                       <div className="fc-dropbar">
@@ -430,7 +471,12 @@ export default function FeeCalculator({ toast, onClose }) {
             />
           )}
 
-          <Num label="Transport / gym fee (optional)" value={s.extraFee} onChange={(v) => set({ extraFee: v })} step="1" />
+                   <Num
+            label="Transport / gym fee / others (in total)"
+            value={s.extraFee}
+            onChange={(v) => set({ extraFee: v })}
+            step="1"
+          />
 
           {res.belowMin && (
             <div className="notice">Under {RULES.minCredits} credits, so the waiver is not applied.</div>
@@ -475,7 +521,7 @@ export default function FeeCalculator({ toast, onClose }) {
                 </div>
                 {res.extraFee > 0 && (
                   <div className="fc-line">
-                    <span>Transport / gym</span>
+                                        <span>Transport / gym / others</span>
                     <b>{tk(res.extraFee)}</b>
                   </div>
                 )}
@@ -491,21 +537,20 @@ export default function FeeCalculator({ toast, onClose }) {
                     <b>− {tk(res.waiverAmount + res.trimFeeWaiver)}</b>
                   </div>
                 )}
+                               {totalFine > 0 && (
+                  <div className="fc-line fc-bad">
+                    <span>Late fine</span>
+                    <b>+ {tk(totalFine)}</b>
+                  </div>
+                )}
                 <div className="fc-line fc-total">
                   <span>Net payable</span>
-                  <b>{tk(res.net)}</b>
+                  <b>{tk(payable)}</b>
                 </div>
               </div>
 
               {/* ---------- installments + fines ---------- */}
               <h4>Installments and late fine</h4>
-              <label className="field">
-                <span>Course advising / registration date (optional)</span>
-                <input type="date" value={s.regDate} onChange={(e) => set({ regDate: e.target.value })} />
-                {adv.state === "ok" && <small className="fc-hint">On time, no fine.</small>}
-                {adv.state === "late" && <small className="fc-bad">Late advising, fine {tk(adv.fine)} (allowed until {fmtDate(term.lateAdvisingEnd)}).</small>}
-                {adv.state === "closed" && <small className="fc-bad">Advising is closed for this trimester.</small>}
-              </label>
 
               <div className="fc-inst">
                 {rows.map((r) => {
@@ -528,8 +573,8 @@ export default function FeeCalculator({ toast, onClose }) {
                               <input type="date" value={s.paid[r.idx]} onChange={(e) => setPaid(r.idx, e.target.value)} />
                             </label>
                             {s.paid[r.idx] && (
-                              <button type="button" className="fc-undo" onClick={() => setPaid(r.idx, "")}>
-                                Unpaid
+                                                            <button type="button" className="fc-undo" onClick={() => setPaid(r.idx, "")}>
+                                Clear
                               </button>
                             )}
                           </div>
@@ -550,12 +595,7 @@ export default function FeeCalculator({ toast, onClose }) {
                   <span>Total fine so far</span>
                   <b>{tk(totalFine)}</b>
                 </div>
-                {totalFine > 0 && (
-                  <div className="fc-line">
-                    <span>Amount with fine</span>
-                    <b>{tk(res.net + totalFine)}</b>
-                  </div>
-                )}
+               
               </div>
             </>
           )}

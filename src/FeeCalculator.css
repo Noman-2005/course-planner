@@ -126,9 +126,9 @@
 .fc-undo {
   padding: 6px 12px;
   border-radius: 999px;
-  border: 1px solid var(--line);
+    border: 1px solid var(--danger);
   background: var(--card);
-  color: var(--muted);
+  color: var(--danger);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -362,4 +362,13 @@
   color: var(--danger);
   border-color: rgba(255, 0, 0, 0.45);
   background: rgba(255, 0, 0, 0.08);
+}
+.fc-regall {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
 }
