@@ -13,7 +13,7 @@ import SyncModal from "./SyncPanel.jsx";
 import { getCode, startSync } from "./syncClient.js";
 import { playTick, isSoundOn, setSoundOn } from "./sound.js";
 import uiuLogo from "./assets/uiu-logo.png";
-import { applyTerm, TERM_LIST, termOf } from "./graduation.js";
+import { applyTerm, termOf } from "./graduation.js";
 import FeeSelect from "./FeeSelect.jsx";
 
 const AdminModal = lazy(() => import("./AdminModal.jsx"));
@@ -288,23 +288,19 @@ const [showFee, setShowFee] = useState(false);
   }, [menuOpen]);
   const [detail, setDetail] = useState(null);
   const [toastMsg, setToastMsg] = useState("");
-    const [allDepts, setDepts] = useState(null); // null = loading
-  const [termRaw, setTermId] = useLocalStorage("cp-term", "fall26");
+   const [depts, setDepts] = useState(null); // null = loading
   const [stashRaw, setStash] = useLocalStorage("cp-term-saved", {});
-  const termId = termRaw === "spring27" ? "spring27" : "fall26";
+  // the schedule follows the selected list
+  const termId = termOf({ id: deptId, term: depts?.find((d) => d.id === deptId)?.term });
   useMemo(() => applyTerm(termId), [termId]);
-  const depts = useMemo(
-    () => allDepts && allDepts.filter((d) => termOf(d) === termId),
-    [allDepts, termId]
-  );
-  // keep each trimester's selected courses separately
-  const switchTerm = (id) => {
+  // keep each list's selected courses separately
+    const chooseDept = (id) => {
+    if (id === deptId) return;
     const next = stashRaw?.[id] || {};
-    setStash({ ...stashRaw, [termId]: { dept: deptId, added, picks } });
-    setDeptId(next.dept || "");
+    if (deptId) setStash({ ...stashRaw, [deptId]: { added, picks } });
     setAdded(next.added || []);
     setPicks(next.picks || {});
-    setTermId(id);
+    setDeptId(id);
   };
   const [loadingCat, setLoadingCat] = useState(false);
   const [netErr, setNetErr] = useState("");
@@ -355,7 +351,7 @@ const [showFee, setShowFee] = useState(false);
 
   // load the selected department's courses (cached until the admin publishes a new version)
   useEffect(() => {
-       if (!depts || !allDepts.length) return;
+          if (!depts || !depts.length) return;
     if (!depts.some((d) => d.id === deptId)) {
       setDeptId(depts.length === 1 ? depts[0].id : "");
       return;
@@ -898,14 +894,7 @@ function pick(code, sec) {
           <div className="cp-section">
            
                      <div style={{ display: "grid", gap: 8 }}>
-              <FeeSelect
-                ariaLabel="Trimester"
-                value={termId}
-                options={TERM_LIST.map((t) => ({ value: t.id, label: t.label }))}
-                onChange={(id) => {
-                  if (id !== termId) switchTerm(id);
-                }}
-              />
+             
               <FeeSelect
                 ariaLabel="Department"
                 value={deptId}
@@ -922,7 +911,7 @@ function pick(code, sec) {
                         : d.id,
                   })),
                 ]}
-                onChange={setDeptId}
+                                onChange={chooseDept}
               />
             </div>
             {meta && (
