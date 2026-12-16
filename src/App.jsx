@@ -13,6 +13,8 @@ import SyncModal from "./SyncPanel.jsx";
 import { getCode, startSync } from "./syncClient.js";
 import { playTick, isSoundOn, setSoundOn } from "./sound.js";
 import uiuLogo from "./assets/uiu-logo.png";
+import { applyTerm, TERM_LIST, termOf } from "./graduation.js";
+import FeeSelect from "./FeeSelect.jsx";
 
 const AdminModal = lazy(() => import("./AdminModal.jsx"));
 // fee calculator is loaded only when the modal is opened
@@ -286,7 +288,24 @@ const [showFee, setShowFee] = useState(false);
   }, [menuOpen]);
   const [detail, setDetail] = useState(null);
   const [toastMsg, setToastMsg] = useState("");
-  const [depts, setDepts] = useState(null); // null = loading
+    const [allDepts, setDepts] = useState(null); // null = loading
+  const [termRaw, setTermId] = useLocalStorage("cp-term", "fall26");
+  const [stashRaw, setStash] = useLocalStorage("cp-term-saved", {});
+  const termId = termRaw === "spring27" ? "spring27" : "fall26";
+  useMemo(() => applyTerm(termId), [termId]);
+  const depts = useMemo(
+    () => allDepts && allDepts.filter((d) => termOf(d) === termId),
+    [allDepts, termId]
+  );
+  // keep each trimester's selected courses separately
+  const switchTerm = (id) => {
+    const next = stashRaw?.[id] || {};
+    setStash({ ...stashRaw, [termId]: { dept: deptId, added, picks } });
+    setDeptId(next.dept || "");
+    setAdded(next.added || []);
+    setPicks(next.picks || {});
+    setTermId(id);
+  };
   const [loadingCat, setLoadingCat] = useState(false);
   const [netErr, setNetErr] = useState("");
   const tRef = useRef(0);
@@ -336,7 +355,7 @@ const [showFee, setShowFee] = useState(false);
 
   // load the selected department's courses (cached until the admin publishes a new version)
   useEffect(() => {
-    if (!depts || !depts.length) return;
+       if (!depts || !allDepts.length) return;
     if (!depts.some((d) => d.id === deptId)) {
       setDeptId(depts.length === 1 ? depts[0].id : "");
       return;
@@ -877,24 +896,34 @@ function pick(code, sec) {
           </div>
 
           <div className="cp-section">
-            <div className="cp-select-wrap">
-              <select
-                aria-label="Department"
+           
+                     <div style={{ display: "grid", gap: 8 }}>
+              <FeeSelect
+                ariaLabel="Trimester"
+                value={termId}
+                options={TERM_LIST.map((t) => ({ value: t.id, label: t.label }))}
+                onChange={(id) => {
+                  if (id !== termId) switchTerm(id);
+                }}
+              />
+              <FeeSelect
+                ariaLabel="Department"
                 value={deptId}
-                onChange={(e) => setDeptId(e.target.value)}
-                disabled={!depts || !depts.length}
-              >
-                <option value="">
-                  {depts === null ? "Loading…" : depts.length ? "Select department" : "No lists published yet"}
-                </option>
-                {(depts || []).map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.term && !d.id.toLowerCase().includes(String(d.term).toLowerCase())
-                      ? `${d.id} · ${d.term}`
-                      : d.id}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  {
+                    value: "",
+                    label: depts === null ? "Loading…" : depts.length ? "Select department" : "No lists published yet",
+                  },
+                  ...(depts || []).map((d) => ({
+                    value: d.id,
+                    label:
+                      d.term && !d.id.toLowerCase().includes(String(d.term).toLowerCase())
+                        ? `${d.id} · ${d.term}`
+                        : d.id,
+                  })),
+                ]}
+                onChange={setDeptId}
+              />
             </div>
             {meta && (
               <p className="cp-meta">

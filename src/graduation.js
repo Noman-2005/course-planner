@@ -192,18 +192,87 @@ const EXAM = `
 7|2|CSE 2233,CSE 4399
 7|3|PHY 2105,CSE 4495*
 `;
-const SLOT = {};
-lines(EXAM).forEach((l) => {
-  const [day, slot, codes] = l.split("|");
-  codes.split(",").forEach((c) => {
-    const fo = c.endsWith("*");
-    SLOT[fo ? c.slice(0, -1) : c] = { day: +day, slot: +slot, fo };
-  });
-});
 
-const TIMES = ["9:00–11:00 AM", "11:30 AM–1:30 PM", "2:00–4:00 PM"];
+// Spring 2027 exam template (BSCSE only)
+const EXAM_S27 = `
+1|1|ENG 1011,CSE 4509,GED 1005*,IPE 3401
+1|2|ENG 1013
+1|3|CSE 3313,SOC 2101,CSE 4889,CSE 4813,CSE 4125*
+2|1|CSE 4121,CSE 3521,CSE 4379
+2|2|CSE 4325,MATH 1151
+2|3|ACT 2111,MATH 2205
+3|1|CSE 3811,CSE 4451*
+3|2|CSE 2213,PMG 4101,TEC 2499*
+3|3|CSE 1325,CSE 4949,BIO 3105,CSE 4777
+4|1|CSE 4883,CSE 4327,CSE 4811*
+4|2|CSE 1111,CSE 2215,CSE 4435
+4|3|CSE 3711,CSE 4523
+5|1|MATH 2201,CSE 3411,EEE 4261*
+5|2|CSE 2217
+5|3|CSE 3421,CSE 4587*,CSE 4337,CSE 4817,MATH 2183
+6|1|BDS 1201,BDS 1202,ECO 4101
+6|2|CSE 1115
+6|3|EEE 2113,EEE 2123,CSE 4531*,CSE 4181*,CSE 4133
+7|1|CSE 4165
+7|2|CSE 2233,CSE 4815,CSE 4399
+7|3|PHY 2105,CSE 4495*
+`;
+
+// what changes in Spring 2027
+const S27 = {
+  "CSE 2213": { tri: 1 }, "MATH 2183": { tri: 2 }, "MATH 2201": { tri: 3 },
+  "MATH 2205": { tri: 4 }, "CSE 4165": { tri: 5 }, "BIO 3105": { tri: 6 },
+  "SOC 2101": { title: "Society, Technology and Engineering" },
+  "CSE 3811": { tri: 7 }, "CSE 3812": { tri: 7 },
+  "CSE 4889": { tri: 8, pre: ["CSE 3811", "CSE 3812"] },
+  "CSE 4509": { pre: [] }, "CSE 4510": { pre: [] }, "CSE 4531": { tri: 10 },
+  "CSE 4000A": { minCr: 85 }, "CSE 4451": { minCr: 70 },
+  "GED 4003": { code: "TEC 2499" },
+  "CSE 4125": { pre: ["CSE 4531"] }, "CSE 4121": { pre: ["CSE 4531"] },
+  "CSE 4777": { pre: ["CSE 4531"] }, "CSE 4587": { pre: ["CSE 4509", "CSE 3711"] },
+  "CSE 4181": { pre: ["CSE 4165"] }, "CSE 4495": { pre: ["CSE 3421"] },
+  "CSE 4949": { pre: ["CSE 3421"] }, "CSE 4133": { pre: ["CSE 3411"] },
+  "CSE 4379": { pre: ["CSE 4325"] }, "CSE 4337": { pre: ["CSE 4325"] },
+  "CSE 4813": { pre: ["CSE 4889"] }, "CSE 4817": { pre: ["CSE 4889"] },
+  "CSE 4883": { pre: ["CSE 4889"] }, "CSE 4811": { pre: ["CSE 4889"] },
+  "CSE 4815": { title: "Generative AI", pre: ["CSE 4889"] },
+};
+
+export const TERM_LIST = [
+  { id: "fall26", label: "Fall 2026" },
+  { id: "spring27", label: "Spring 2027" },
+];
+export const termOf = (d) =>
+  /spring[\s_-]*(20)?27/i.test(`${d.id} ${d.term || ""}`) ? "spring27" : "fall26";
+
+const BASE = COURSES.map((c) => ({ ...c }));
+const SLOT = {};
+const TIMES = {
+  fall26: ["9:00–11:00 AM", "11:30 AM–1:30 PM", "2:00–4:00 PM"],
+  spring27: ["9:00–11:00 AM", "11:45 AM–1:45 PM", "2:30–4:30 PM"],
+};
+let current = "fall26";
+
+export function applyTerm(id) {
+  current = id === "spring27" ? "spring27" : "fall26";
+  const spring = current === "spring27";
+  const list = BASE.map((c) => ({ ...c, ...(spring ? S27[c.code] : null) }));
+  COURSES.splice(0, COURSES.length, ...list);
+  Object.keys(BY).forEach((k) => delete BY[k]);
+  list.forEach((c) => (BY[c.code] = c));
+  Object.keys(SLOT).forEach((k) => delete SLOT[k]);
+  lines(spring ? EXAM_S27 : EXAM).forEach((l) => {
+    const [day, slot, codes] = l.split("|");
+    codes.split(",").forEach((c) => {
+      const fo = c.endsWith("*");
+      SLOT[fo ? c.slice(0, -1) : c] = { day: +day, slot: +slot, fo };
+    });
+  });
+}
+applyTerm("fall26");
+
 export const slotOf = (code) => SLOT[code];
-export const slotLabel = (day, slot) => `Day ${day} · T${slot} (${TIMES[slot - 1]})`;
+export const slotLabel = (day, slot) => `Day ${day} · T${slot} (${TIMES[current][slot - 1]})`;
 
 // rec = { "CSE 1111": "A-", "CSE 2215": "RUNNING", ... }
 export function calcCGPA(rec) {
@@ -235,8 +304,10 @@ export function eligible(rec, includeRunning = true) {
     const t = BY[c]?.type;
     if (t in used) used[t]++;
   });
+   const doneCr = [...done].reduce((n, c) => n + (BY[c]?.credit || 0), 0);
   return COURSES.filter(
     (c) =>
+      doneCr >= (c.minCr || 0) &&
       !done.has(c.code) &&
       !(c.type in used && used[c.type] >= LIMIT[c.type]) &&
       c.pre.every((p) => done.has(p))

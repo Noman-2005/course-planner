@@ -14,7 +14,11 @@ const KEYS = [
   "cp-title",
   "cp-auto-mode",
   "cp-grad",
-  "cp-profile-name",
+   "cp-profile-name",
+  "cp-term",
+  "cp-term-saved",
+  "cp-term",
+  "cp-term-saved",
 ];
 const MAX_TOTAL = 400_000; // bytes of stored text
 const TTL = 60 * 60 * 24 * 400; // refreshed on every use

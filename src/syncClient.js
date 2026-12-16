@@ -23,7 +23,9 @@ const DEFAULTS = {
   "cp-title": '"My Semester Routine"',
   "cp-auto-mode": '"default"',
     "cp-grad": "{}",
-  "cp-profile-name": '""',
+    "cp-profile-name": '""',
+  "cp-term": '"fall26"',
+  "cp-term-saved": "{}",
   "cp-fee": "{}",
 };
 
