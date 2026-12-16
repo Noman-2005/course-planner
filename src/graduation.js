@@ -253,9 +253,19 @@ const TIMES = {
 };
 let current = "fall26";
 
+// same course, different code per trimester: carry saved grades and fee picks over
+function renameSaved(from, to) {
+  try {
+    for (const key of ["cp-grad", "cp-fee"]) {
+      const v = localStorage.getItem(key);
+      if (v && v.includes(`"${from}"`)) localStorage.setItem(key, v.replaceAll(`"${from}"`, `"${to}"`));
+    }
+  } catch {}
+}
 export function applyTerm(id) {
   current = id === "spring27" ? "spring27" : "fall26";
   const spring = current === "spring27";
+  renameSaved(spring ? "GED 4003" : "TEC 2499", spring ? "TEC 2499" : "GED 4003");
   const list = BASE.map((c) => ({ ...c, ...(spring ? S27[c.code] : null) }));
   COURSES.splice(0, COURSES.length, ...list);
   Object.keys(BY).forEach((k) => delete BY[k]);
