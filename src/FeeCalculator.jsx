@@ -8,7 +8,6 @@ import { RULES, PROGRAMS, WAIVERS, TERMS } from "./feeData.js";
 import {
   calcFee,
   buildInstallments,
-  installmentStatus,
   advisingStatus,
   dropStatus,
   todayISO,
@@ -33,7 +32,17 @@ const DEFAULTS = {
   regDate: "", // one date for all courses
   cregs: {}, // per-course override: { "CSE 1111": "2026-12-05" }
   paid: ["", "", ""],
+  paidAmt: ["", "", ""], // custom paid amount per installment
+  regPaid: "", // custom paid amount at registration (batch 252)
+  hidden: [], // running courses removed from this calculator
+  saved: {}, // inputs of the other programs: { bsce: {...} }
 };
+
+// inputs that belong to one program; trimester and batch are shared
+const PROGRAM_KEYS = [
+  "waiver", "mode", "picked", "cstat", "cdrop", "resultCr", "extraFee",
+  "regDate", "cregs", "paid", "paidAmt", "regPaid", "hidden",
+];
 
 const tk = (x) => "৳" + Math.round(Number(x) || 0).toLocaleString("en-IN");
 
@@ -101,7 +110,7 @@ function Num({ label, value, onChange, hint, step = "0.5" }) {
 const STATUS_TEXT = {
   ontime: "Paid on time",
   late: "Paid late",
-  overdue: "Overdue",
+  overdue: "Date passed",
   upcoming: "Upcoming",
 };
 
@@ -130,12 +139,16 @@ export default function FeeCalculator({ toast, onClose }) {
     const program = PROGRAMS.some((p) => p.id === r.program) ? r.program : DEFAULTS.program;
     const progCourses = getProgramCourseMap(program);
     const paid = Array.isArray(r.paid) ? [0, 1, 2].map((i) => (typeof r.paid[i] === "string" ? r.paid[i] : "")) : DEFAULTS.paid;
+    const paidAmt = Array.isArray(r.paidAmt) ? [0, 1, 2].map((i) => (typeof r.paidAmt[i] === "string" ? r.paidAmt[i] : "")) : DEFAULTS.paidAmt;
+    const regPaid = typeof r.regPaid === "string" ? r.regPaid : "";
     const cstat = r.cstat && typeof r.cstat === "object" && !Array.isArray(r.cstat) ? r.cstat : {};
     const picked = Array.isArray(r.picked) ? r.picked.filter((x) => typeof x === "string" && progCourses[x]) : [];
     const mode = r.mode === "manual" ? "manual" : "running";
     const cdrop = r.cdrop && typeof r.cdrop === "object" && !Array.isArray(r.cdrop) ? r.cdrop : {};
     const cregs = r.cregs && typeof r.cregs === "object" && !Array.isArray(r.cregs) ? r.cregs : {};
-    return { ...DEFAULTS, ...r, program, paid, cstat, cdrop, cregs, picked, mode };
+    const hidden = Array.isArray(r.hidden) ? r.hidden.filter((x) => typeof x === "string") : [];
+    const saved = r.saved && typeof r.saved === "object" && !Array.isArray(r.saved) ? r.saved : {};
+    return { ...DEFAULTS, ...r, program, paid, paidAmt, regPaid, cstat, cdrop, cregs, picked, mode, hidden, saved };
   }, [raw]);
   const set = (patch) => setRaw({ ...s, ...patch });
 
@@ -143,13 +156,17 @@ export default function FeeCalculator({ toast, onClose }) {
 
   const changeProgram = (program) => {
     if (program === s.program) return;
+    // keep this program's inputs, then load the other one (empty if never used)
+    const current = Object.fromEntries(PROGRAM_KEYS.map((k) => [k, s[k]]));
+    const { [program]: next, ...others } = s.saved;
     set({
+      ...DEFAULTS,
+      mode: program === "bscse" ? "running" : "manual",
+      ...next,
+      term: s.term,
+      batch: s.batch,
       program,
-      picked: [],
-      cstat: {},
-      cdrop: {},
-      cregs: {},
-      mode: program === "bscse" ? s.mode : "manual",
+      saved: { ...others, [s.program]: current },
     });
   };
 
@@ -164,11 +181,11 @@ export default function FeeCalculator({ toast, onClose }) {
     () =>
       s.program === "bscse"
         ? Object.keys(rec)
-            .filter((code) => rec[code] === RUNNING && BY[code])
+            .filter((code) => rec[code] === RUNNING && BY[code] && !s.hidden.includes(code))
             .map((code) => BY[code])
             .sort((a, b) => a.code.localeCompare(b.code))
         : [],
-    [rec, s.program]
+    [rec, s.program, s.hidden]
   );
   // manually picked courses for the selected program
   const manual = useMemo(() => s.picked.map((code) => progMap[code]).filter(Boolean), [s.picked, progMap]);
@@ -240,25 +257,60 @@ export default function FeeCalculator({ toast, onClose }) {
   const setPaid = (idx, value) => {
     const p = [...s.paid];
     p[idx] = value;
-    set({ paid: p });
+    const pa = [...s.paidAmt];
+    if (!value) pa[idx] = "";
+    set({ paid: p, paidAmt: pa });
   };
+  const setPaidAmt = (idx, value) => {
+    const pa = [...s.paidAmt];
+    pa[idx] = value;
+    set({ paidAmt: pa });
+  };
+  const clearInstallment = (idx) => {
+    const p = [...s.paid];
+    const pa = [...s.paidAmt];
+    p[idx] = "";
+    pa[idx] = "";
+    set({ paid: p, paidAmt: pa });
+  };
+
+  // remove a running course from this calculator only (the Graduation Tracker is not changed)
+  const hideRunning = (code) => {
+    playTick("deselect");
+    const cstat = { ...s.cstat };
+    delete cstat[code];
+    const cdrop = { ...s.cdrop };
+    delete cdrop[code];
+    const cregs = { ...s.cregs };
+    delete cregs[code];
+    set({ hidden: [...s.hidden, code], cstat, cdrop, cregs });
+  };
+  const restoreRunning = () => set({ hidden: [] });
+  const hiddenCount = s.program === "bscse" ? s.hidden.filter((code) => rec[code] === RUNNING && BY[code]).length : 0;
+
   // registration date of one course: its own date if set, otherwise the common date
   const regOf = (code) => (s.cregs[code] !== undefined ? s.cregs[code] : s.regDate);
   // common date: applies to every course and removes the per-course overrides
   const setAllReg = (v) => set({ regDate: v, cregs: {} });
   const setCourseReg = (code, v) => set({ cregs: { ...s.cregs, [code]: v } });
 
-  const res = useMemo(() => calcFee({ ...s, ...credits, programId: s.program, waiverId: s.waiver }), [s, credits]);
-  const rows = useMemo(() => buildInstallments(res.net, s.batch, term.installments), [res.net, s.batch, term]);
-
-  // fines
-  const instRows = rows.filter((r) => r.key !== "reg");
-  const stats = instRows.map((r) => installmentStatus(r.due, s.paid[r.idx], today));
   const regDates = list.map((c) => regOf(c.code)).filter(Boolean);
   const latestReg = regDates.length ? regDates.reduce((a, b) => (a > b ? a : b)) : "";
   const adv = advisingStatus(term, latestReg);
-  const totalFine = stats.reduce((a, x) => a + x.fine, 0) + adv.fine;
-  const payable = res.net + totalFine;
+
+  const res = useMemo(() => calcFee({ ...s, ...credits, programId: s.program, waiverId: s.waiver }), [s, credits]);
+  const plan = useMemo(
+    () =>
+      buildInstallments(res.net, s.batch, term.installments, {
+        paid: s.paid,
+        paidAmt: s.paidAmt,
+        regPaid: s.regPaid,
+        advisingFine: adv.fine,
+        today,
+      }),
+    [res.net, s.batch, term.installments, s.paid, s.paidAmt, s.regPaid, adv.fine, today]
+  );
+  const { rows, totalFine, payable, totalPaid, remaining } = plan;
 
   // quick comparison of waiver levels for the same credits
   const compare = useMemo(
@@ -275,7 +327,7 @@ export default function FeeCalculator({ toast, onClose }) {
   const wv = res.wv;
 
   async function copy() {
-    const text = summaryText(res, rows, term.label);
+    const text = summaryText(res, plan, term.label);
     try {
       await navigator.clipboard.writeText(text);
       playTick("add");
@@ -285,7 +337,19 @@ export default function FeeCalculator({ toast, onClose }) {
     }
   }
 
+  const [confirmReset, setConfirmReset] = useState(false);
+  useEffect(() => {
+    if (!confirmReset) return;
+    const t = setTimeout(() => setConfirmReset(false), 3500);
+    return () => clearTimeout(t);
+  }, [confirmReset]);
+
   function reset() {
+    if (!confirmReset) {
+      setConfirmReset(true);
+      return;
+    }
+    setConfirmReset(false);
     playTick("deselect");
     setRaw({});
     toast && toast("Calculator reset");
@@ -359,11 +423,19 @@ export default function FeeCalculator({ toast, onClose }) {
             </button>
           </div>
 
+          {s.mode === "running" && hiddenCount > 0 && (
+            <button type="button" className="fc-restore" onClick={restoreRunning}>
+              <Icon name="sync" size={13} /> Restore removed courses ({hiddenCount})
+            </button>
+          )}
+
           {!hasCourses && s.mode === "running" && (
             <div className="fc-empty">
               <b>No running courses</b>
               <span>
-                {s.program === "bscse"
+                {hiddenCount > 0
+                  ? "You removed them here. Use the restore button to bring them back."
+                  : s.program === "bscse"
                   ? "Mark courses as Running in the Graduation Tracker."
                   : "Graduation Tracker supports BSCSE only. Switch to Choose manually."}
               </span>
@@ -442,11 +514,14 @@ export default function FeeCalculator({ toast, onClose }) {
                       <button type="button" className={"chip fc-dropchip" + (dd ? " on" : "")} aria-pressed={!!dd} onClick={() => toggleDrop(c.code)}>
                         Drop
                       </button>
-                      {s.mode === "manual" && (
-                        <button className="fc-x" aria-label={`Remove ${c.code}`} onClick={() => removePicked(c.code)}>
-                          <Icon name="close" size={14} />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        className="fc-x"
+                        aria-label={`Remove ${c.code}`}
+                        onClick={() => (s.mode === "manual" ? removePicked(c.code) : hideRunning(c.code))}
+                      >
+                        <Icon name="close" size={14} />
+                      </button>
                     </div>
                     <div className="fc-dropbar">
                       <div className="fc-paid-wrap">
@@ -573,7 +648,9 @@ export default function FeeCalculator({ toast, onClose }) {
 
               <div className="fc-inst">
                 {rows.map((r) => {
-                  const st = r.key === "reg" ? null : stats[r.idx];
+                  const st = r.status;
+                  const isReg = r.key === "reg";
+                  const hasInput = isReg ? s.regPaid !== "" : Boolean(s.paid[r.idx] || s.paidAmt[r.idx] !== "");
                   return (
                     <div className="card fc-row" key={r.key}>
                       <div className="fc-row-top">
@@ -584,24 +661,61 @@ export default function FeeCalculator({ toast, onClose }) {
                         </div>
                         <span className="fc-amt">{tk(r.amount)}</span>
                       </div>
-                      {st && (
+
+                      {isReg ? (
+                        <div className="fc-row-bot">
+                          <div className="fc-paid-wrap">
+                            <label className="fc-paid">
+                              <span>Paid (৳)</span>
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                min="0"
+                                step="1"
+                                placeholder={String(r.amount)}
+                                value={s.regPaid}
+                                onChange={(e) => set({ regPaid: e.target.value })}
+                              />
+                            </label>
+                            {hasInput && (
+                              <button type="button" className="fc-undo" onClick={() => set({ regPaid: "" })}>
+                                Clear
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
                         <div className="fc-row-bot">
                           <div className="fc-paid-wrap">
                             <label className="fc-paid">
                               <span>Paid on</span>
                               <input type="date" value={s.paid[r.idx]} onChange={(e) => setPaid(r.idx, e.target.value)} />
                             </label>
-                            {s.paid[r.idx] && (
-                              <button type="button" className="fc-undo" onClick={() => setPaid(r.idx, "")}>
+                            <label className="fc-paid">
+                              <span>Paid (৳)</span>
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                min="0"
+                                step="1"
+                                placeholder={s.paid[r.idx] ? String(r.amount) : "0"}
+                                value={s.paidAmt[r.idx]}
+                                onChange={(e) => setPaidAmt(r.idx, e.target.value)}
+                              />
+                            </label>
+                            {hasInput && (
+                              <button type="button" className="fc-undo" onClick={() => clearInstallment(r.idx)}>
                                 Clear
                               </button>
                             )}
                           </div>
-                          <span className={"fc-chip " + st.state}>
-                            {STATUS_TEXT[st.state]}
-                            {st.state === "upcoming" && ` · ${st.days} day${st.days === 1 ? "" : "s"} left`}
-                            {(st.state === "late" || st.state === "overdue") && ` · +${tk(st.fine)}`}
-                          </span>
+                          {st && !(r.isPaid && !s.paid[r.idx]) && (
+                            <span className={"fc-chip " + st.state}>
+                              {STATUS_TEXT[st.state]}
+                              {st.state === "upcoming" && ` · ${st.days} day${st.days === 1 ? "" : "s"} left`}
+                              {st.state === "late" && ` · +${tk(st.fine)}`}
+                            </span>
+                          )}
                         </div>
                       )}
                     </div>
@@ -610,9 +724,19 @@ export default function FeeCalculator({ toast, onClose }) {
               </div>
 
               <div className={"card fc-box" + (totalFine > 0 ? " fc-warn" : "")}>
-                <div className="fc-line fc-total">
+                <div className="fc-line">
                   <span>Total fine so far</span>
                   <b>{tk(totalFine)}</b>
+                </div>
+                {totalPaid > 0 && (
+                  <div className="fc-line fc-ok">
+                    <span>Total paid so far</span>
+                    <b>− {tk(totalPaid)}</b>
+                  </div>
+                )}
+                <div className="fc-line fc-total">
+                  <span>Remaining due</span>
+                  <b>{tk(remaining)}</b>
                 </div>
               </div>
             </>
@@ -654,8 +778,9 @@ export default function FeeCalculator({ toast, onClose }) {
         </div>
 
         <div className="m-foot">
-          <button className="btn ghost" onClick={reset}>
-            Reset
+          <button type="button" className={"fc-reset" + (confirmReset ? " armed" : "")} onClick={reset}>
+            <Icon name="trash" size={14} />
+            {confirmReset ? "Tap again to erase all" : "Reset all"}
           </button>
           <button className="btn primary" onClick={copy}>
             <Icon name="link" size={14} /> Copy summary

@@ -377,3 +377,41 @@
 .fc-course .fc-x {
   margin-left: auto;
 }
+.fc-paid input[type="number"] {
+  width: 105px;
+}
+
+/* ---------- reset all + restore ---------- */
+.fc-reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line));
+  background: linear-gradient(180deg, var(--card), color-mix(in srgb, var(--danger) 7%, var(--card)));
+  color: var(--danger);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.2s, background 0.2s, color 0.2s;
+}
+.fc-reset:hover { box-shadow: 0 8px 18px -10px color-mix(in srgb, var(--danger) 70%, transparent); }
+.fc-reset:active { transform: scale(0.97); }
+.fc-reset.armed { background: var(--danger); border-color: var(--danger); color: #fff; }
+.fc-restore {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px dashed var(--line);
+  background: var(--card);
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}

@@ -12,13 +12,6 @@ export const getWaiver = (id) => WAIVERS.find((w) => w.id === id) || WAIVERS[0];
 
 /**
  * Main fee calculation for one trimester.
- * input: { programId, waiverId, normalCr, retakeCr, repeatCr, projectCr, resultCr, extraFee }
- *  - normalCr : fresh courses (waiver applies)
- *  - retakeCr : first-time retake (50% off, no waiver)
- *  - repeatCr : second or later retake (full price, no waiver)
- *  - projectCr: thesis / project / internship (full price, no waiver)
- *  - resultCr : credits of the trimester that earned a result scholarship (cap)
- *  - extraFee : transport / gym fee (paid in the same installments)
  */
 export function calcFee(input) {
   const prog = getProgram(input.programId);
@@ -27,29 +20,26 @@ export function calcFee(input) {
   const retakeCr = n(input.retakeCr);
   const repeatCr = n(input.repeatCr);
   const projectCr = n(input.projectCr);
-    const extraFee = Math.round(n(input.extraFee));
+  const extraFee = Math.round(n(input.extraFee));
   const rate = prog.perCredit;
 
   const totalCr = normalCr + retakeCr + repeatCr + projectCr;
   const trimFee = RULES.trimesterFee + prog.labFee;
 
-  // credits that can actually receive the waiver
   let waivedCr = normalCr;
   if (wv.capByResult && n(input.resultCr) > 0) waivedCr = Math.min(normalCr, n(input.resultCr));
 
-    const normalTuition = Math.round(normalCr * rate);
+  const normalTuition = Math.round(normalCr * rate);
   const retakeTuition = Math.round(retakeCr * rate * (1 - RULES.retakeDiscount));
   const repeatTuition = Math.round(repeatCr * rate);
   const projectTuition = Math.round(projectCr * rate);
   const grossTuition = normalTuition + retakeTuition + repeatTuition + projectTuition;
 
-  // waiver rules: minimum registered credits, otherwise the scholarship is lost
   const belowMin = wv.pct > 0 && totalCr > 0 && totalCr < RULES.minCredits;
   const active = wv.pct > 0 && !belowMin;
   const waiverAmount = active ? waivedCr * rate * (wv.pct / 100) : 0;
   const trimFeeWaiver = active && wv.allFees ? trimFee : 0;
 
-    // refund for dropped courses: the course tuition minus the waiver on it, times the refund percent
   let refund = 0;
   for (const d of Array.isArray(input.dropped) ? input.dropped : []) {
     const cr = n(d.cr);
@@ -61,7 +51,9 @@ export function calcFee(input) {
   }
   refund = round(refund);
 
-  const net = Math.max(0, grossTuition + trimFee + extraFee - waiverAmount - trimFeeWaiver - refund);
+  // whole taka only; the waiver is rounded down once so that gross - waiver - refund = net exactly
+  const waiverTk = Math.floor(waiverAmount + 1e-6);
+  const net = Math.max(0, grossTuition + trimFee + extraFee - waiverTk - trimFeeWaiver - refund);
 
   return {
     prog,
@@ -75,9 +67,9 @@ export function calcFee(input) {
     repeatTuition,
     projectTuition,
     grossTuition,
-    waiverAmount: round(waiverAmount),
+    waiverAmount: waiverTk,
     trimFeeWaiver,
-        refund,
+    refund,
     belowMin,
     capped: !!(wv.capByResult && n(input.resultCr) > 0 && n(input.resultCr) < normalCr),
     gross: grossTuition + trimFee + extraFee,
@@ -85,39 +77,7 @@ export function calcFee(input) {
   };
 }
 
-/**
- * Installment plan.
- * batch "252": Tk 20,000 at registration, then 40/30/30 of the remainder.
- * batch "old": 40/30/30 of the whole amount (assumption, confirm with UIU).
- * Returns rows with the amount of each step and the cumulative amount due by its deadline.
- */
-export function buildInstallments(net, batch, dates) {
-  const total = Math.round(net);
-  const upfront = batch === "252" ? Math.min(RULES.upfront252, total) : 0;
-  const rest = Math.max(0, total - upfront);
-  const rows = [];
-  if (upfront > 0) rows.push({ key: "reg", label: "At registration", amount: upfront, due: null, cumulative: upfront });
-  let cum = upfront;
-  const lastIdx = RULES.split.length - 1;
-  RULES.split.forEach((p, i) => {
-    // the last installment takes the remainder, so the parts always add up to the net amount
-    const amount = i === lastIdx ? rest - (cum - upfront) : Math.round((rest * p) / 100);
-    cum += amount;
-    rows.push({
-      key: "i" + (i + 1),
-      label: ["1st installment", "2nd installment", "3rd installment"][i],
-      pct: p,
-      amount,
-      due: dates[i] || null,
-      cumulative: round(cum),
-      idx: i,
-    });
-  });
-  return rows;
-}
-
 // ---------- Dates ----------
-// ISO strings compare correctly as text, so no timezone problems.
 export const todayISO = () => {
   const d = new Date();
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -139,15 +99,93 @@ export const fmtDate = (iso) => {
 
 /**
  * Status of one installment.
- * paidOn: ISO date the student paid (or "" if not paid yet), today: ISO date.
  */
 export function installmentStatus(due, paidOn, today) {
   if (!due) return { state: "none", fine: 0 };
   if (paidOn) {
     return paidOn > due ? { state: "late", fine: RULES.fine, days: daysBetween(due, paidOn) } : { state: "ontime", fine: 0 };
   }
-  if (today > due) return { state: "overdue", fine: RULES.fine, days: daysBetween(due, today) };
+  // no payment date entered: never charge a fine, only show that the date has passed
+  if (today > due) return { state: "overdue", fine: 0, days: daysBetween(due, today) };
   return { state: "upcoming", fine: 0, days: daysBetween(today, due) };
+}
+
+/**
+ * Installment plan.
+ * - Each row is a share of what is still left to schedule.
+ * - An unpaid row keeps its scheduled amount; a paid row uses the amount really paid,
+ *   so any extra or shortfall moves to the later rows.
+ * - A late fine on the 1st or 2nd installment moves to the later rows.
+ *   A late fine on the last installment is added to that row.
+ */
+export function buildInstallments(net, batch, dates, opts = {}) {
+  const { paid = [], paidAmt = [], regPaid = "", advisingFine = 0, today = todayISO() } = opts;
+  const entered = (v) => v !== "" && v !== null && v !== undefined;
+  const baseTotal = Math.round(net + n(advisingFine));
+  const rows = [];
+
+  let toPlan = baseTotal; // amount not yet given to any row
+  let totalPaid = 0;
+  let lateFine = 0;
+
+  if (batch === "252") {
+    const regDue = Math.min(RULES.upfront252, baseTotal);
+    const actualRegPaid = entered(regPaid) ? round(n(regPaid)) : 0;
+    totalPaid += actualRegPaid;
+    toPlan -= entered(regPaid) ? actualRegPaid : regDue;
+    rows.push({
+      key: "reg",
+      label: "At registration",
+      amount: regDue,
+      paidAmount: actualRegPaid,
+      due: null,
+      status: null,
+    });
+  }
+
+  const split = RULES.split;
+  const lastIdx = split.length - 1;
+
+  split.forEach((p, i) => {
+    const due = dates[i] || null;
+    const paidOn = paid[i] || "";
+    const st = installmentStatus(due, paidOn, today);
+    const isLast = i === lastIdx;
+
+    const remWeight = split.slice(i).reduce((a, b) => a + b, 0);
+    const amount = Math.max(0, isLast ? toPlan + st.fine : Math.ceil((toPlan * p) / remWeight));
+
+    const hasCustomAmt = entered(paidAmt[i]);
+    const isPaid = Boolean(paidOn || hasCustomAmt);
+    // typed amount wins; a date without an amount means the scheduled amount was paid
+    const actualPaid = hasCustomAmt ? round(n(paidAmt[i])) : paidOn ? amount : 0;
+
+    totalPaid += actualPaid;
+    lateFine += st.fine;
+    toPlan -= isPaid ? actualPaid : amount;
+    if (!isLast) toPlan += st.fine;
+
+    rows.push({
+      key: "i" + (i + 1),
+      label: ["1st installment", "2nd installment", "3rd installment"][i],
+      pct: p,
+      amount,
+      paidAmount: actualPaid,
+      isPaid,
+      due,
+      idx: i,
+      status: st,
+    });
+  });
+
+  const totalFine = Math.round(n(advisingFine)) + lateFine;
+  return {
+    rows,
+    totalPaid: round(totalPaid),
+    totalFine: round(totalFine),
+    payable: round(net + totalFine),
+    remaining: Math.max(0, round(baseTotal + lateFine - totalPaid)),
+  };
 }
 
 // Late advising: fine if registration date is after the no-fine deadline.
@@ -166,17 +204,28 @@ export function dropStatus(term, today) {
 }
 
 // Plain text summary for copy / share.
-export function summaryText(res, rows, termLabel) {
-    const f = (x) => "৳" + Math.round(x).toLocaleString("en-IN");
+export function summaryText(res, plan, termLabel) {
+  const f = (x) => "৳" + Math.round(x).toLocaleString("en-IN");
+  const rows = Array.isArray(plan) ? plan : plan.rows;
+  const totalFine = Array.isArray(plan) ? 0 : plan.totalFine;
+  const payable = Array.isArray(plan) ? res.net : plan.payable;
+  const totalPaid = Array.isArray(plan) ? 0 : plan.totalPaid;
+  const remaining = Array.isArray(plan) ? res.net : plan.remaining;
+
   const lines = [
     `UIU fee estimate (${termLabel})`,
     `${res.prog.name}, ${res.totalCr} credits`,
     `Gross: ${f(res.gross)}`,
     `Waiver (${res.wv.label}): -${f(res.waiverAmount + res.trimFeeWaiver)}`,
-        ...(res.refund > 0 ? [`Drop refund: -${f(res.refund)}`] : []),
-    `Net payable: ${f(res.net)}`,
+    ...(res.refund > 0 ? [`Drop refund: -${f(res.refund)}`] : []),
+    ...(totalFine > 0 ? [`Late fine: +${f(totalFine)}`] : []),
+    `Net payable: ${f(payable)}`,
+    ...(totalPaid > 0 ? [`Total paid: ${f(totalPaid)}`, `Remaining due: ${f(remaining)}`] : []),
     "",
-    ...rows.map((r) => `${r.label}: ${f(r.amount)}${r.due ? " (by " + fmtDate(r.due) + ")" : ""}`),
+    ...rows.map((r) => {
+      const paidNote = r.paidAmount > 0 ? ` · Paid ${f(r.paidAmount)}` : "";
+      return `${r.label}: ${f(r.amount)}${r.due ? " (by " + fmtDate(r.due) + ")" : ""}${paidNote}`;
+    }),
   ];
   return lines.join("\n");
 }
