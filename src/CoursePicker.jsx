@@ -2,14 +2,9 @@ import { memo, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import Icon from "./Icon.jsx";
 import { useEscape } from "./utils.js";
-import { COURSES, RUNNING } from "./graduation.js";
+import { RUNNING } from "./graduation.js";
+import { getProgramCourses } from "./programCourses.js";
 import "./CoursePicker.css";
-
-/*
-  Full-screen course picker for the fee calculator.
-  selected: array of course codes, rec: grades saved by the Graduation Tracker,
-  onApply(codes) is called with the final selection, onClose() discards changes.
-*/
 
 const FILTERS = [
   ["all", "All"],
@@ -27,7 +22,6 @@ function GradeTag({ grade }) {
   return <span className="cpk-tag">Done · {grade}</span>;
 }
 
-// one course row, memoized so toggling a course only re-renders that row
 const Row = memo(function Row({ c, sel, grade, onToggle }) {
   return (
     <button type="button" className={"cpk-row" + (sel ? " sel" : "")} role="checkbox" aria-checked={sel} onClick={() => onToggle(c.code)}>
@@ -48,31 +42,42 @@ const Row = memo(function Row({ c, sel, grade, onToggle }) {
 
 const COARSE = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
 
-export default function CoursePicker({ selected = [], rec = {}, onApply, onClose }) {
+export default function CoursePicker({ program = "bscse", selected = [], rec = {}, onApply, onClose }) {
   useEscape(onClose);
-  const [draft, setDraft] = useState(() => new Set(selected));
+  const courses = useMemo(() => getProgramCourses(program), [program]);
+  const courseMap = useMemo(() => Object.fromEntries(courses.map((c) => [c.code, c])), [courses]);
+
+  const [draft, setDraft] = useState(() => new Set(selected.filter((code) => courseMap[code])));
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("all");
-  // typing stays instant, the list catches up right after
   const dq = useDeferredValue(q);
+
+  const availableFilters = useMemo(() => {
+    const types = new Set(courses.map((c) => c.type));
+    return FILTERS.filter(([id]) => id === "all" || types.has(id));
+  }, [courses]);
 
   const groups = useMemo(() => {
     const needle = dq.trim().toLowerCase();
-    const list = COURSES.filter(
+    const list = courses.filter(
       (c) => (filter === "all" || c.type === filter) && (!needle || (c.code + " " + c.title).toLowerCase().includes(needle))
     );
     const out = [];
     const push = (title, items) => items.length && out.push({ title, items });
     const core = list.filter((c) => c.type === "core");
     const triSet = [...new Set(core.map((c) => c.tri))].sort((a, b) => a - b);
-    for (const t of triSet) push(`Trimester ${t}`, core.filter((c) => c.tri === t));
+    for (const t of triSet) {
+      const items = core.filter((c) => c.tri === t);
+      const title = items[0]?.groupLabel || `Trimester ${t}`;
+      push(title, items);
+    }
     push(GROUP_TITLE.ged, list.filter((c) => c.type === "ged"));
     push(GROUP_TITLE.elective, list.filter((c) => c.type === "elective"));
     return out;
-  }, [dq, filter]);
+  }, [courses, dq, filter]);
 
   const picked = [...draft];
-  const totalCr = picked.reduce((a, code) => a + (COURSES.find((c) => c.code === code)?.credit || 0), 0);
+  const totalCr = picked.reduce((a, code) => a + (courseMap[code]?.credit || 0), 0);
 
   const toggle = useCallback(
     (code) =>
@@ -102,25 +107,32 @@ export default function CoursePicker({ selected = [], rec = {}, onApply, onClose
             <Icon name="search" size={16} />
             <input type="search" placeholder="Search by code or title" value={q} onChange={(e) => setQ(e.target.value)} autoFocus={!COARSE} />
           </div>
-          <div className="chips cpk-filters">
-            {FILTERS.map(([id, label]) => (
-              <button key={id} className={"chip" + (filter === id ? " on" : "")} onClick={() => setFilter(id)}>
-                {label}
-              </button>
-            ))}
-          </div>
+          {availableFilters.length > 2 && (
+            <div className="chips cpk-filters">
+              {availableFilters.map(([id, label]) => (
+                <button key={id} className={"chip" + (filter === id ? " on" : "")} onClick={() => setFilter(id)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="cpk-list">
-          {groups.length === 0 && <div className="cpk-empty">No course matches your search.</div>}
-          {groups.map((g) => (
-            <div key={g.title}>
-              <div className="cpk-group">{g.title}</div>
-              {g.items.map((c) => (
-                <Row key={c.code} c={c} sel={draft.has(c.code)} grade={rec[c.code]} onToggle={toggle} />
-              ))}
-            </div>
-          ))}
+          {courses.length === 0 ? (
+            <div className="cpk-empty">Course list for this program has not been added yet.</div>
+          ) : groups.length === 0 ? (
+            <div className="cpk-empty">No course matches your search.</div>
+          ) : (
+            groups.map((g) => (
+              <div key={g.title}>
+                <div className="cpk-group">{g.title}</div>
+                {g.items.map((c) => (
+                  <Row key={c.code} c={c} sel={draft.has(c.code)} grade={program === "bscse" ? rec[c.code] : undefined} onToggle={toggle} />
+                ))}
+              </div>
+            ))
+          )}
         </div>
 
         <div className="cpk-foot">

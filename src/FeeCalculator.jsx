@@ -3,6 +3,7 @@ import Icon from "./Icon.jsx";
 import { useEscape, useLocalStorage } from "./utils.js";
 import { playTick } from "./sound.js";
 import { BY, RUNNING } from "./graduation.js";
+import { getProgramCourseMap } from "./programCourses.js";
 import { RULES, PROGRAMS, WAIVERS, TERMS } from "./feeData.js";
 import {
   calcFee,
@@ -26,10 +27,10 @@ const DEFAULTS = {
   mode: "running", // "running" = courses marked Running in the Graduation Tracker, "manual" = picked by hand
   picked: [], // course codes picked in manual mode
   cstat: {}, // per-course status: { "CSE 1111": "retake" | "repeat" }, empty means regular
-    cdrop: {}, // dropped courses: { "CSE 1111": "2026-12-05" } = date the course was dropped
+  cdrop: {}, // dropped courses: { "CSE 1111": "2026-12-05" } = date the course was dropped
   resultCr: "",
   extraFee: "",
-    regDate: "", // one date for all courses
+  regDate: "", // one date for all courses
   cregs: {}, // per-course override: { "CSE 1111": "2026-12-05" }
   paid: ["", "", ""],
 };
@@ -104,8 +105,8 @@ const STATUS_TEXT = {
   upcoming: "Upcoming",
 };
 
-// project / thesis / internship courses get no waiver and no retake toggle
-const isProject = (c) => /final year design project|thesis|internship/i.test(c.title);
+// project / thesis / internship / industrial attachment courses get no waiver and no retake toggle
+const isProject = (c) => /final year design project|thesis|internship|industrial attachment/i.test(c.title);
 // how a course dropped on `date` is treated
 function dropInfo(term, date) {
   if (date > term.withdrawal) return { state: "closed", pct: 0 };
@@ -126,15 +127,31 @@ export default function FeeCalculator({ toast, onClose }) {
   // merge saved data with defaults so old saves never break new fields
   const s = useMemo(() => {
     const r = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    const program = PROGRAMS.some((p) => p.id === r.program) ? r.program : DEFAULTS.program;
+    const progCourses = getProgramCourseMap(program);
     const paid = Array.isArray(r.paid) ? [0, 1, 2].map((i) => (typeof r.paid[i] === "string" ? r.paid[i] : "")) : DEFAULTS.paid;
     const cstat = r.cstat && typeof r.cstat === "object" && !Array.isArray(r.cstat) ? r.cstat : {};
-    const picked = Array.isArray(r.picked) ? r.picked.filter((x) => typeof x === "string" && BY[x]) : [];
+    const picked = Array.isArray(r.picked) ? r.picked.filter((x) => typeof x === "string" && progCourses[x]) : [];
     const mode = r.mode === "manual" ? "manual" : "running";
-        const cdrop = r.cdrop && typeof r.cdrop === "object" && !Array.isArray(r.cdrop) ? r.cdrop : {};
-        const cregs = r.cregs && typeof r.cregs === "object" && !Array.isArray(r.cregs) ? r.cregs : {};
-    return { ...DEFAULTS, ...r, paid, cstat, cdrop, cregs, picked, mode };
+    const cdrop = r.cdrop && typeof r.cdrop === "object" && !Array.isArray(r.cdrop) ? r.cdrop : {};
+    const cregs = r.cregs && typeof r.cregs === "object" && !Array.isArray(r.cregs) ? r.cregs : {};
+    return { ...DEFAULTS, ...r, program, paid, cstat, cdrop, cregs, picked, mode };
   }, [raw]);
   const set = (patch) => setRaw({ ...s, ...patch });
+
+  const progMap = useMemo(() => getProgramCourseMap(s.program), [s.program]);
+
+  const changeProgram = (program) => {
+    if (program === s.program) return;
+    set({
+      program,
+      picked: [],
+      cstat: {},
+      cdrop: {},
+      cregs: {},
+      mode: program === "bscse" ? s.mode : "manual",
+    });
+  };
 
   const term = TERMS.find((t) => t.id === s.term) || TERMS[TERMS.length - 1];
   const today = todayISO();
@@ -142,22 +159,24 @@ export default function FeeCalculator({ toast, onClose }) {
   const [rec] = useState(readGrades);
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  // running courses come from the Graduation Tracker
+  // running courses come from the Graduation Tracker (BSCSE only)
   const running = useMemo(
     () =>
-      Object.keys(rec)
-        .filter((code) => rec[code] === RUNNING && BY[code])
-        .map((code) => BY[code])
-        .sort((a, b) => a.code.localeCompare(b.code)),
-    [rec]
+      s.program === "bscse"
+        ? Object.keys(rec)
+            .filter((code) => rec[code] === RUNNING && BY[code])
+            .map((code) => BY[code])
+            .sort((a, b) => a.code.localeCompare(b.code))
+        : [],
+    [rec, s.program]
   );
-  // manually picked courses
-  const manual = useMemo(() => s.picked.map((code) => BY[code]).filter(Boolean), [s.picked]);
+  // manually picked courses for the selected program
+  const manual = useMemo(() => s.picked.map((code) => progMap[code]).filter(Boolean), [s.picked, progMap]);
   const list = s.mode === "manual" ? manual : running;
   const hasCourses = list.length > 0;
 
   // split the chosen credits into the four fee groups
-    const credits = useMemo(() => {
+  const credits = useMemo(() => {
     const g = { normalCr: 0, retakeCr: 0, repeatCr: 0, projectCr: 0, dropped: [] };
     for (const c of list) {
       const cr = Number(c.credit) || 0;
@@ -180,11 +199,13 @@ export default function FeeCalculator({ toast, onClose }) {
     set({ cstat: next });
   };
 
-  // picker result: a course that already has a grade is most likely a retake
+  // picker result: a course that already has a grade is most likely a retake (BSCSE)
   const applyPicked = (codes) => {
     const cstat = { ...s.cstat };
-    for (const code of codes) {
-      if (!s.picked.includes(code) && rec[code] && rec[code] !== RUNNING && !cstat[code]) cstat[code] = "retake";
+    if (s.program === "bscse") {
+      for (const code of codes) {
+        if (!s.picked.includes(code) && rec[code] && rec[code] !== RUNNING && !cstat[code]) cstat[code] = "retake";
+      }
     }
     set({ picked: codes, cstat });
     setPickerOpen(false);
@@ -194,14 +215,14 @@ export default function FeeCalculator({ toast, onClose }) {
     playTick("deselect");
     const cstat = { ...s.cstat };
     delete cstat[code];
-            const cdrop = { ...s.cdrop };
+    const cdrop = { ...s.cdrop };
     delete cdrop[code];
     const cregs = { ...s.cregs };
     delete cregs[code];
     set({ picked: s.picked.filter((x) => x !== code), cstat, cdrop, cregs });
   };
 
-    // drop / undo drop of a course, the date defaults to today
+  // drop / undo drop of a course, the date defaults to today
   const toggleDrop = (code) => {
     playTick("select");
     const next = { ...s.cdrop };
@@ -221,7 +242,7 @@ export default function FeeCalculator({ toast, onClose }) {
     p[idx] = value;
     set({ paid: p });
   };
-    // registration date of one course: its own date if set, otherwise the common date
+  // registration date of one course: its own date if set, otherwise the common date
   const regOf = (code) => (s.cregs[code] !== undefined ? s.cregs[code] : s.regDate);
   // common date: applies to every course and removes the per-course overrides
   const setAllReg = (v) => set({ regDate: v, cregs: {} });
@@ -238,7 +259,6 @@ export default function FeeCalculator({ toast, onClose }) {
   const adv = advisingStatus(term, latestReg);
   const totalFine = stats.reduce((a, x) => a + x.fine, 0) + adv.fine;
   const payable = res.net + totalFine;
-  const drop = dropStatus(term, today);
 
   // quick comparison of waiver levels for the same credits
   const compare = useMemo(
@@ -295,7 +315,7 @@ export default function FeeCalculator({ toast, onClose }) {
               </div>
               <div className="stat card fc-net">
                 <span className="stat-l">Net payable</span>
-                               <span className="stat-v" style={{ color: "var(--accent)" }}>
+                <span className="stat-v" style={{ color: "var(--accent)" }}>
                   {tk(payable)}
                 </span>
               </div>
@@ -306,7 +326,7 @@ export default function FeeCalculator({ toast, onClose }) {
           <div className="row2">
             <div className="field">
               <span>Program</span>
-              <FeeSelect ariaLabel="Program" value={s.program} options={PROGRAM_OPTIONS} onChange={(v) => set({ program: v })} />
+              <FeeSelect ariaLabel="Program" value={s.program} options={PROGRAM_OPTIONS} onChange={changeProgram} />
             </div>
             <div className="field">
               <span>Trimester</span>
@@ -318,10 +338,10 @@ export default function FeeCalculator({ toast, onClose }) {
             <span>Batch rule</span>
             <div className="chips">
               <button className={"chip" + (s.batch === "old" ? " on" : "")} onClick={() => set({ batch: "old" })}>
-                Batch 251 &amp; earlier
+                Batch 251 & earlier
               </button>
               <button className={"chip" + (s.batch === "252" ? " on" : "")} onClick={() => set({ batch: "252" })}>
-                Batch 252 &amp; onwards
+                Batch 252 & onwards
               </button>
             </div>
             <small className="fc-hint">
@@ -342,7 +362,11 @@ export default function FeeCalculator({ toast, onClose }) {
           {!hasCourses && s.mode === "running" && (
             <div className="fc-empty">
               <b>No running courses</b>
-              <span>Mark courses as Running in the Graduation Tracker.</span>
+              <span>
+                {s.program === "bscse"
+                  ? "Mark courses as Running in the Graduation Tracker."
+                  : "Graduation Tracker supports BSCSE only. Switch to Choose manually."}
+              </span>
             </div>
           )}
 
@@ -369,7 +393,7 @@ export default function FeeCalculator({ toast, onClose }) {
                   <button className="btn ghost sm" onClick={() => setPickerOpen(true)}>
                     <Icon name="plus" size={13} /> Add
                   </button>
-                               )}
+                )}
               </div>
               <div className="fc-regall">
                 <div className="fc-paid-wrap">
@@ -387,7 +411,7 @@ export default function FeeCalculator({ toast, onClose }) {
                 {adv.state === "late" && <small className="fc-bad">Late advising, fine {tk(adv.fine)} (allowed until {fmtDate(term.lateAdvisingEnd)}).</small>}
                 {adv.state === "closed" && <small className="fc-bad">Advising is closed for this trimester.</small>}
               </div>
-                           {list.map((c) => {
+              {list.map((c) => {
                 const proj = isProject(c);
                 const st = s.cstat[c.code] || "regular";
                 const dd = s.cdrop[c.code] || "";
@@ -422,7 +446,7 @@ export default function FeeCalculator({ toast, onClose }) {
                         <button className="fc-x" aria-label={`Remove ${c.code}`} onClick={() => removePicked(c.code)}>
                           <Icon name="close" size={14} />
                         </button>
-                                            )}
+                      )}
                     </div>
                     <div className="fc-dropbar">
                       <div className="fc-paid-wrap">
@@ -430,11 +454,6 @@ export default function FeeCalculator({ toast, onClose }) {
                           <span>Registration on</span>
                           <input type="date" value={regOf(c.code)} onChange={(e) => setCourseReg(c.code, e.target.value)} />
                         </label>
-                        {regOf(c.code) && (
-                          <button type="button" className="fc-undo" onClick={() => setCourseReg(c.code, "")}>
-                            Clear
-                          </button>
-                        )}
                       </div>
                     </div>
                     {dd && (
@@ -471,7 +490,7 @@ export default function FeeCalculator({ toast, onClose }) {
             />
           )}
 
-                   <Num
+          <Num
             label="Transport / gym fee / others (in total)"
             value={s.extraFee}
             onChange={(v) => set({ extraFee: v })}
@@ -521,11 +540,11 @@ export default function FeeCalculator({ toast, onClose }) {
                 </div>
                 {res.extraFee > 0 && (
                   <div className="fc-line">
-                                        <span>Transport / gym / others</span>
+                    <span>Transport / gym / others</span>
                     <b>{tk(res.extraFee)}</b>
                   </div>
                 )}
-                                {res.refund > 0 && (
+                {res.refund > 0 && (
                   <div className="fc-line fc-ok">
                     <span>Drop refund (adjustable)</span>
                     <b>− {tk(res.refund)}</b>
@@ -537,7 +556,7 @@ export default function FeeCalculator({ toast, onClose }) {
                     <b>− {tk(res.waiverAmount + res.trimFeeWaiver)}</b>
                   </div>
                 )}
-                               {totalFine > 0 && (
+                {totalFine > 0 && (
                   <div className="fc-line fc-bad">
                     <span>Late fine</span>
                     <b>+ {tk(totalFine)}</b>
@@ -573,7 +592,7 @@ export default function FeeCalculator({ toast, onClose }) {
                               <input type="date" value={s.paid[r.idx]} onChange={(e) => setPaid(r.idx, e.target.value)} />
                             </label>
                             {s.paid[r.idx] && (
-                                                            <button type="button" className="fc-undo" onClick={() => setPaid(r.idx, "")}>
+                              <button type="button" className="fc-undo" onClick={() => setPaid(r.idx, "")}>
                                 Clear
                               </button>
                             )}
@@ -595,18 +614,11 @@ export default function FeeCalculator({ toast, onClose }) {
                   <span>Total fine so far</span>
                   <b>{tk(totalFine)}</b>
                 </div>
-               
               </div>
             </>
           )}
 
           {/* ---------- extras ---------- */}
-          <h4>If you drop a course</h4>
-          <div className="notice fc-soft">
-            {drop.pct > 0 ? `${drop.pct}% refund if dropped today (until ${fmtDate(drop.until)}).` : "Refund deadlines have passed."}{" "}
-            Withdrawal ends {fmtDate(term.withdrawal)}.
-          </div>
-
           {hasCourses && (
             <>
               <h4>Same credits, different waiver</h4>
@@ -653,6 +665,7 @@ export default function FeeCalculator({ toast, onClose }) {
 
       {pickerOpen && (
         <CoursePicker
+          program={s.program}
           selected={s.picked}
           rec={rec}
           onApply={applyPicked}
