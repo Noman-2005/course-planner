@@ -126,7 +126,7 @@
 .fc-undo {
   padding: 6px 12px;
   border-radius: 999px;
-    border: 1px solid var(--danger);
+  border: 1px solid var(--danger);
   background: var(--card);
   color: var(--danger);
   font-size: 12px;
@@ -190,7 +190,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  flex: 1 1 180px;
+  flex: 1 1 100%;
 }
 .fc-course-main em {
   font-style: normal;
@@ -314,7 +314,8 @@
 /* ---------- drop a course ---------- */
 .fc-course .fc-course-right {
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
+  flex: 1 1 100%;
 }
 .fc-course.dropped {
   border-color: rgba(255, 0, 0, 0.35);
@@ -371,4 +372,8 @@
   margin-bottom: 8px;
   border: 1px dashed var(--line);
   border-radius: 12px;
+}
+
+.fc-course .fc-x {
+  margin-left: auto;
 }

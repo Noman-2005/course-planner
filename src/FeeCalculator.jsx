@@ -374,7 +374,7 @@ export default function FeeCalculator({ toast, onClose }) {
               <div className="fc-regall">
                 <div className="fc-paid-wrap">
                   <label className="fc-paid">
-                    <span>Registration on (all courses, optional)</span>
+                    <span>Registration on (all courses)</span>
                     <input type="date" value={s.regDate} onChange={(e) => setAllReg(e.target.value)} />
                   </label>
                   {s.regDate && (
@@ -383,7 +383,7 @@ export default function FeeCalculator({ toast, onClose }) {
                     </button>
                   )}
                 </div>
-                {adv.state === "ok" && <small className="fc-hint">On time, no fine.</small>}
+                {adv.state === "ok" && <small className="fc-hint">In time, no fine.</small>}
                 {adv.state === "late" && <small className="fc-bad">Late advising, fine {tk(adv.fine)} (allowed until {fmtDate(term.lateAdvisingEnd)}).</small>}
                 {adv.state === "closed" && <small className="fc-bad">Advising is closed for this trimester.</small>}
               </div>
